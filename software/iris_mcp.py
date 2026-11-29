@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import subprocess
+from tempfile import TemporaryDirectory
 from threading import Lock
 import time
 from typing import Annotated
@@ -41,15 +42,22 @@ def require_files(directory, *names):
             raise FileNotFoundError(f"Required file is missing: {path}")
 
 
-def model_config():
+def model_config(staging):
     iris = config_path("IRIS_MODEL_DIR", ".local/models/iris-3b")
     require_files(iris, "config.yaml", "model.safetensors")
     config = yaml.safe_load((iris / "config.yaml").read_text(encoding="utf-8"))
-    encoder_value = os.environ.get("IRIS_TEXT_ENCODER_DIR") or (config.get("text_encoder") or {}).get("pretrained")
+    if not isinstance(config, dict):
+        raise ValueError("The Iris config.yaml must contain a mapping.")
+    text_encoder = config.get("text_encoder") or {}
+    if not isinstance(text_encoder, dict):
+        raise ValueError("text_encoder in the Iris config.yaml must contain a mapping.")
+    configured_encoder = text_encoder.get("pretrained")
+    encoder_value = os.environ.get("IRIS_TEXT_ENCODER_DIR") or configured_encoder
     if not encoder_value:
         raise ValueError("Set IRIS_TEXT_ENCODER_DIR or text_encoder.pretrained in the Iris config.")
-    encoder = local_path(encoder_value)
-    require_files(encoder, "config.json")
+    encoder = (local_path(encoder_value) if os.environ.get("IRIS_TEXT_ENCODER_DIR")
+               else Path(os.path.abspath(iris / Path(encoder_value).expanduser())))
+    require_files(encoder, "config.json", "tokenizer.json")
     if not any(encoder.glob("*.safetensors")):
         raise FileNotFoundError(f"Local text encoder safetensors are missing: {encoder}")
     offload = float(os.environ.get("IRIS_OFFLOAD", "1.0"))
@@ -68,15 +76,26 @@ def model_config():
         if lora.suffix != ".safetensors" or not lora.is_file():
             raise FileNotFoundError(f"Local LoRA safetensors file is missing: {lora}")
         model.update(lora_mode="hook", loras=[{"path": str(lora), "strength": 1.0}])
+    if configured_encoder != str(encoder):
+        # AI Toolkit loads the tokenizer from the Iris YAML independently of
+        # te_name_or_path. Give it a local YAML without editing the source model.
+        staging.mkdir(exist_ok=True)
+        config["text_encoder"] = text_encoder
+        text_encoder["pretrained"] = str(encoder)
+        (staging / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+        (staging / "model.safetensors").symlink_to(iris / "model.safetensors")
+        model["name_or_path"] = str(staging)
     return model
 
 
 class IrisEngine:
-    def __init__(self):
+    def __init__(self, staging):
         self.lock = Lock()
         self.client = httpx.Client(trust_env=False)
         self.process = None
         self.endpoint = None
+        self.staging = staging
+        self.model = None
 
     def stop(self):
         if self.process is not None and self.process.poll() is None:
@@ -92,6 +111,8 @@ class IrisEngine:
     @contextmanager
     def connect(self):
         with self.lock:
+            if self.model is None:
+                self.model = model_config(self.staging)
             if not self.process or self.process.poll() is not None:
                 self.start()
             yield self.endpoint
@@ -144,12 +165,13 @@ class IrisEngine:
 
 @asynccontextmanager
 async def lifespan(_server):
-    engine = IrisEngine()
-    try:
-        yield engine
-    finally:
-        engine.stop()
-        engine.client.close()
+    with TemporaryDirectory(prefix="iris-mcp-") as temporary:
+        engine = IrisEngine(Path(temporary) / "iris-3b")
+        try:
+            yield engine
+        finally:
+            engine.stop()
+            engine.client.close()
 
 
 mcp = FastMCP("Iris-3B Pixel Art", lifespan=lifespan)
@@ -180,10 +202,9 @@ async def generate_sprite(
 
 
 def render(engine, sample):
-    model = model_config()
     with engine.connect() as (url, headers):
         response = engine.client.post(url + "/generate", headers=headers, timeout=3600, json={
-            "model": model, "wait": True, "sample": sample,
+            "model": engine.model, "wait": True, "sample": sample,
         })
         response.raise_for_status()
         payload = response.json()

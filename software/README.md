@@ -15,7 +15,7 @@ Pour réutiliser un AI Toolkit déjà installé, lance `bash software/setup.sh` 
 Dans `software/.env`, renseigne :
 
 - `IRIS_MODEL_DIR` avec le dossier qui contient `config.yaml` et `model.safetensors`.
-- `IRIS_TEXT_ENCODER_DIR` avec le dossier local de l’encodeur Qwen3‑VL, ses poids safetensors, sa configuration et son tokenizer. Si la variable est absente, le serveur utilise `text_encoder.pretrained` dans la configuration d’Iris.
+- `IRIS_TEXT_ENCODER_DIR` avec le dossier local de Qwen3‑VL‑4B‑Instruct, ses poids safetensors, son `config.json` et son `tokenizer.json`. Si la variable est absente, le serveur utilise `text_encoder.pretrained` dans la configuration d’Iris et résout les chemins relatifs depuis le dossier du modèle.
 - `IRIS_LORA_PATH` avec le chemin du fichier `.safetensors` si tu veux utiliser ton LoRA pixel art.
 
 Sous WSL, utilise des chemins Linux, par exemple `/mnt/c/Models/iris-3b`. Les chemins relatifs partent de `software/`. Le moteur charge les poids depuis le disque en mode hors ligne. Le réglage `IRIS_OFFLOAD` vaut `1.0` par défaut et transfère les couches vers la RAM système pour limiter la VRAM.
@@ -53,3 +53,9 @@ Après la connexion, appelle `generate_sprite` avec un prompt. Les autres argume
 ```
 
 Les PNG sont enregistrés sous `software/.local/generated/`. Les journaux du moteur sont sous `software/.local/runs/`. Le premier appel peut prendre quelques minutes pendant le chargement des poids.
+
+Pour vérifier la chaîne complète depuis la racine, génère un sprite de 96 × 96 en passant par MCP :
+
+```bash
+software/.local/mcp/bin/python software/smoke.py
+```
