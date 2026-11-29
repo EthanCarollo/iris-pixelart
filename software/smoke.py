@@ -21,15 +21,17 @@ async def main():
                 "prompt": "A small green frog mage with a wooden staff, front view, pixel art sprite on a plain white background.",
                 "width": 96, "height": 96, "steps": 12, "seed": 42,
             })
-            if result.isError:
-                raise SystemExit(result.content[0].text)
-            metadata, image = result.content
-            if image.type != "image" or image.mimeType != "image/png":
-                raise SystemExit("Le résultat MCP ne contient pas de PNG.")
-            output = Path(json.loads(metadata.text)["path"])
-            if not output.is_file():
-                raise SystemExit(f"PNG introuvable sur disque : {output}")
-            print(output)
+    if result.isError:
+        raise SystemExit(result.content[0].text)
+    if len(result.content) != 2:
+        raise SystemExit("Le résultat MCP doit contenir les métadonnées et le PNG.")
+    metadata, image = result.content
+    if image.type != "image" or image.mimeType != "image/png":
+        raise SystemExit("Le résultat MCP ne contient pas de PNG.")
+    output = Path(json.loads(metadata.text)["path"])
+    if not output.is_file():
+        raise SystemExit(f"PNG introuvable sur disque : {output}")
+    print(output)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ Sur Linux ou WSL 2 avec un GPU NVIDIA, CUDA et `uv`, lance depuis la racine du 
 bash software/setup.sh --install-engine
 ```
 
+AI Toolkit et son environnement CUDA sont installés dans `~/.local/share/iris-pixelart/ai-toolkit` par défaut. Sous WSL, cela évite de copier les bibliothèques CUDA vers le volume Windows.
+
 Pour réutiliser un AI Toolkit déjà installé, lance `bash software/setup.sh` et renseigne `IRIS_AI_TOOLKIT_DIR` et `IRIS_ENGINE_PYTHON` dans `software/.env`. Le moteur doit disposer de l’extension Inference Engine et prendre en charge `iris3b`. [Documentation du moteur](https://github.com/ostris/ai-toolkit/tree/main/extensions_built_in/inference_engine)
 
 Dans `software/.env`, renseigne :

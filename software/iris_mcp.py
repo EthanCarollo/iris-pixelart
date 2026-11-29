@@ -23,6 +23,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / ".local"
+DATA_HOME = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 load_dotenv(ROOT / ".env")
 
 
@@ -118,7 +119,7 @@ class IrisEngine:
             yield self.endpoint
 
     def start(self):
-        toolkit = config_path("IRIS_AI_TOOLKIT_DIR", ".local/ai-toolkit")
+        toolkit = config_path("IRIS_AI_TOOLKIT_DIR", DATA_HOME / "iris-pixelart/ai-toolkit")
         python = config_path("IRIS_ENGINE_PYTHON", toolkit / "venv/bin/python")
         require_files(toolkit, "run.py", "extensions_built_in/inference_engine/README.md")
         require_files(python.parent, python.name)

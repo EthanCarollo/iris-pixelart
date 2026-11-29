@@ -8,8 +8,9 @@ if [[ ! -f .env ]]; then
 fi
 
 if [[ "${1:-}" == "--install-engine" ]]; then
-    toolkit="$PWD/.local/ai-toolkit"
+    toolkit="${XDG_DATA_HOME:-$HOME/.local/share}/iris-pixelart/ai-toolkit"
     if [[ ! -f "$toolkit/run.py" ]]; then
+        mkdir -p -- "$(dirname -- "$toolkit")"
         git clone --depth 1 --recurse-submodules https://github.com/ostris/ai-toolkit.git "$toolkit"
     fi
     if [[ ! -x "$toolkit/venv/bin/python" ]]; then
