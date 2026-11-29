@@ -1,0 +1,55 @@
+# Iris‑3B via MCP
+
+Le serveur expose l’outil `generate_sprite` à un client MCP par **stdio**. Il lance le moteur local d’AI Toolkit au premier appel, garde le modèle chargé pour les appels suivants et renvoie le PNG ainsi que son chemin. Iris‑3B génère directement en RGB. Le LoRA sprites est facultatif. [Intégration Iris‑3B dans AI Toolkit](https://github.com/ostris/ai-toolkit/tree/main/extensions_built_in/diffusion_models/iris3b)
+
+## Installation
+
+Sur Linux ou WSL 2 avec un GPU NVIDIA, CUDA et `uv`, lance depuis la racine du projet :
+
+```bash
+bash software/setup.sh --install-engine
+```
+
+Pour réutiliser un AI Toolkit déjà installé, lance `bash software/setup.sh` et renseigne `IRIS_AI_TOOLKIT_DIR` et `IRIS_ENGINE_PYTHON` dans `software/.env`. Le moteur doit disposer de l’extension Inference Engine et prendre en charge `iris3b`. [Documentation du moteur](https://github.com/ostris/ai-toolkit/tree/main/extensions_built_in/inference_engine)
+
+Dans `software/.env`, renseigne :
+
+- `IRIS_MODEL_DIR` avec le dossier qui contient `config.yaml` et `model.safetensors`.
+- `IRIS_TEXT_ENCODER_DIR` avec le dossier local de l’encodeur Qwen3‑VL, ses poids safetensors, sa configuration et son tokenizer. Si la variable est absente, le serveur utilise `text_encoder.pretrained` dans la configuration d’Iris.
+- `IRIS_LORA_PATH` avec le chemin du fichier `.safetensors` si tu veux utiliser ton LoRA pixel art.
+
+Sous WSL, utilise des chemins Linux, par exemple `/mnt/c/Models/iris-3b`. Les chemins relatifs partent de `software/`. Le moteur charge les poids depuis le disque en mode hors ligne. Le réglage `IRIS_OFFLOAD` vaut `1.0` par défaut et transfère les couches vers la RAM système pour limiter la VRAM.
+
+## Brancher un client
+
+Sur Linux, configure le programme du serveur MCP avec `/chemin/vers/iris-pixelart/software/.local/mcp/bin/python` et passe le chemin absolu de `software/iris_mcp.py` en argument.
+
+Pour un client Windows qui lance le serveur dans WSL :
+
+```json
+{
+  "mcpServers": {
+    "iris-pixelart": {
+      "command": "wsl.exe",
+      "args": [
+        "-d", "Ubuntu", "--",
+        "/mnt/c/Users/eth/Documents/GitHub/iris-pixelart/software/.local/mcp/bin/python",
+        "/mnt/c/Users/eth/Documents/GitHub/iris-pixelart/software/iris_mcp.py"
+      ]
+    }
+  }
+}
+```
+
+Après la connexion, appelle `generate_sprite` avec un prompt. Les autres arguments sont facultatifs. La largeur et la hauteur doivent être des multiples de 16 entre 32 et 512 pixels.
+
+```json
+{
+  "prompt": "A small green frog mage holding a staff, front view, pixel art sprite on a plain white background.",
+  "width": 96,
+  "height": 96,
+  "seed": 42
+}
+```
+
+Les PNG sont enregistrés sous `software/.local/generated/`. Les journaux du moteur sont sous `software/.local/runs/`. Le premier appel peut prendre quelques minutes pendant le chargement des poids.
