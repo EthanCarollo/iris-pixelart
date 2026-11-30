@@ -131,7 +131,7 @@ uv run --project software --group experiment --python 3.13 \
   --source-work software/.local/training/iris-lfm3-20261130-multires
 ```
 
-`software/modal_iris_training.py` installe AI Toolkit au commit épinglé, entraîne en BF16 sur A100-80GB et sauvegarde le checkpoint sur un volume Modal. Il compare Iris base au LoRA en 48×48, 96×96, 96×160 et 256×160, puis publie l’adapter et ses rapports dans le dépôt privé `ethanzxv/Sharm-Iris-PixelArt-LFM3-20261130`. Le token Hugging Face doit être disponible sous `HF_TOKEN` dans le shell. Modal le reçoit via un secret éphémère.
+`software/modal_iris_training.py` installe AI Toolkit au commit épinglé, entraîne en BF16 sur A100-80GB et sauvegarde le checkpoint sur un volume Modal. Il compare Iris base au LoRA en 64×64, 96×96, 96×160 et 256×160, puis publie l’adapter et ses rapports dans le dépôt privé `ethanzxv/Sharm-Iris-PixelArt-LFM3-20261130`. Le token Hugging Face doit être disponible sous `HF_TOKEN` dans le shell. Modal le reçoit via un secret éphémère.
 
 Un passage de calibration de 100 étapes, sans benchmark ni publication, peut mesurer le débit avant le run complet :
 

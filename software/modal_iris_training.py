@@ -276,7 +276,7 @@ def _run_benchmark(run_root: Path, lora: Path, iris_dir: Path, text_dir: Path):
             balanced_prompts[key] = prompt
             selected[family] += 1
     source_prompts = balanced_prompts
-    sizes, seeds = [(48, 48), (96, 96), (96, 160), (256, 160)], [42, 123]
+    sizes, seeds = [(64, 64), (96, 96), (96, 160), (256, 160)], [42, 123]
     formats = defaultdict(list)
     prompts, families, negatives, originals = {}, {}, {}, {}
     for width, height in sizes:
@@ -424,7 +424,7 @@ La préparation filtre les annotations et les sources pour privilégier le pixel
 
 ## Benchmark CLIP
 
-Comparaison appariée avec Iris-3B de base sur {prompt_count} prompts, deux graines (42 et 123) et quatre formats (48×48, 96×96, 96×160, 256×160). Les résultats par format figurent dans `benchmark/summary_by_format.csv`. Similarité `/100` de {best['mean_clip_similarity_0_100']:.3f} pour le LoRA et {base['mean_clip_similarity_0_100']:.3f} pour Iris base. Différence LoRA-base {best['delta_vs_baseline']:+.3f} (IC bootstrap 95 % [{best['delta_ci_95_low']:+.3f}, {best['delta_ci_95_high']:+.3f}]). CLIPScore du LoRA {best['mean_clipscore_official']:.3f}. Taux de réussite contre les contre-prompts de {best.get('hard_negative_accuracy', float('nan')):.3f} et marge moyenne de {best.get('hard_negative_margin_0_100', float('nan')):.3f}.
+Comparaison appariée avec Iris-3B de base sur {prompt_count} prompts, deux graines (42 et 123) et quatre formats (64×64, 96×96, 96×160, 256×160). Les résultats par format figurent dans `benchmark/summary_by_format.csv`. Similarité `/100` de {best['mean_clip_similarity_0_100']:.3f} pour le LoRA et {base['mean_clip_similarity_0_100']:.3f} pour Iris base. Différence LoRA-base {best['delta_vs_baseline']:+.3f} (IC bootstrap 95 % [{best['delta_ci_95_low']:+.3f}, {best['delta_ci_95_high']:+.3f}]). CLIPScore du LoRA {best['mean_clipscore_official']:.3f}. Taux de réussite contre les contre-prompts de {best.get('hard_negative_accuracy', float('nan')):.3f} et marge moyenne de {best.get('hard_negative_margin_0_100', float('nan')):.3f}.
 
 Utilise `benchmark/comparison.png` pour examiner les silhouettes, la netteté, les artefacts et les détails à chaque format. Les CSV mesurent la correspondance entre les images et le texte avec CLIP.
 
