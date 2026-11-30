@@ -290,8 +290,10 @@ def _run_benchmark(run_root: Path, lora: Path, iris_dir: Path, text_dir: Path):
 
     benchmark = run_root / "benchmark"
     manifest = benchmark / "manifest.csv"
-    if not manifest.exists():
-        write_manifest_template(manifest, prompts, ["base", "lora"], seeds)
+    # The formats can change between a failed and resumed evaluation. Rebuild
+    # our generated manifest so it always matches the current prompt IDs.
+    manifest.unlink(missing_ok=True)
+    write_manifest_template(manifest, prompts, ["base", "lora"], seeds)
     for model_id, adapter in (("base", None), ("lora", lora)):
         asyncio.run(_generate_model_images(run_root, model_id, adapter, prompts, seeds,
                                            formats, iris_dir, text_dir))
