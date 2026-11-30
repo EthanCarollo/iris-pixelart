@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 import yaml
+from dotenv import dotenv_values
 from PIL import Image, ImageDraw
 
 
@@ -196,8 +197,12 @@ def evaluate(work, lora, clip, prompt_limit):
     prompts = {key: catalog[key] for key in identifiers[:prompt_limit]}
     prompt_file = work / "prompts.jsonl"
     seed = 42
+    environment = {**dotenv_values(ROOT / "software/.env"), **os.environ}
     settings = {"prompts": prompts, "seed": seed, "width": 96, "height": 96, "steps": 12,
-                "lora": str(lora), "clip": str(clip)}
+                "guidance": 3.0, "lora": str(lora), "clip": str(clip),
+                "offload": environment.get("IRIS_OFFLOAD", "1.0"),
+                "iris_model": environment.get("IRIS_MODEL_DIR"),
+                "text_encoder": environment.get("IRIS_TEXT_ENCODER_DIR")}
     with lora.open("rb") as stream:
         settings["lora_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
     protocol = work / "evaluation.json"
