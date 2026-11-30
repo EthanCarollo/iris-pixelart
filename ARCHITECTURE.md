@@ -59,3 +59,14 @@ data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/iris-pixelart"
 ```
 
 Le fichier `summary.csv` contient le score moyen et le delta. `scores.csv` contient les scores par image, et `comparison.png` permet de vérifier visuellement les paires.
+
+### Résultat du pilote du 30 novembre 2026
+
+Le LoRA de rang 16 a été entraîné pendant 240 étapes sur 192 sprites provenant de neuf collections de la révision Atlas `28160375334de3dac0a27bbbcb1a109d2085f7ca`. Il a été comparé à Iris‑3B de base sur huit prompts, avec la graine 42, des images de 96 × 96, 12 étapes de génération et sans palette imposée.
+
+| Modèle | Score CLIP moyen |
+|---|---:|
+| Iris‑3B de base | 23,92 |
+| Iris‑3B + LoRA LFM3 | 25,41 |
+
+Le delta moyen est de **+1,49 point**, avec un intervalle bootstrap apparié à 95 % de **+0,53 à +2,62** sur ces huit prompts. Sept paires sur huit s’améliorent. Ce pilote utilise une seule graine.
