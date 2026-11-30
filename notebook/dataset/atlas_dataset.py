@@ -83,11 +83,14 @@ class AtlasDataset:
         files = {name: self.path(name) for name in dict.fromkeys(relative_paths)}
         pointers = [name for name, path in files.items() if path.is_file() and self.is_pointer(path)]
         batch, patterns, length = [], [], 0
+        # Linux limits a single argv string to 128 KiB. Keep include patterns
+        # comfortably below that while avoiding thousands of tiny LFS fetches.
+        max_include_bytes = 96_000
         for name in pointers:
             # The include option splits on commas. A single-character wildcard
             # matches commas there; checkout is still limited to explicit paths.
             pattern = "/" + "".join("?" if c == "," else "\\" + c if c in "*?[]\\" else c for c in name)
-            if length + len(pattern) > 12000:
+            if length + len(pattern) > max_include_bytes:
                 self._hydrate_batch(batch, patterns)
                 batch, patterns, length = [], [], 0
             batch.append(name)

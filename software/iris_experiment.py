@@ -3,14 +3,16 @@
 import argparse
 import asyncio
 import base64
-from collections import Counter
 import hashlib
 import json
 import os
 from pathlib import Path
 import random
+import re
+import shutil
 import subprocess
 import sys
+from collections import Counter, defaultdict, deque
 
 import yaml
 from dotenv import dotenv_values
@@ -20,6 +22,21 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOKS = ROOT / "notebook"
 CLIP_DIR = NOTEBOOKS / "evaluating/clip_score"
+EXCLUDED_COLLECTIONS = {"flare_empyrean", "donkey_kong_country", "donkey_kong_country_2",
+                        "donkey_kong_country_3"}
+NON_PIXEL_ASSETS = re.compile(
+    r"\b(?:low[- ]poly|3[- ]?d (?:render|model)|rendered 3d|photorealistic|screenshot|"
+    r"wii shop|banner with (?:white |black |yellow )?text|no discernible (?:subject|objects?))\b",
+    re.I,
+)
+TERRAIN_CAPTION = re.compile(r"\b(?:terrain|cobblestones?|ground tile|water tile|grass tile|dirt tile)\b", re.I)
+EFFECT_CAPTION = re.compile(
+    r"^(?:an? |the )?(?:pixel (?:art|ated) )?(?:(?:fiery |bright |golden |red |blue |stylized ))?"
+    r"(?:spell effect|particle effect|visual effect|explosion|burst of|flash of|puff of smoke|"
+    r"flame (?:shape|sprite)|diagonal slash|swirling ring of .* flames)\b", re.I)
+SCREEN_CAPTION = re.compile(r"\b(?:title screen|game logo|splash screen|"
+                            r"screen (?:displaying|showing)|color palette chart|sprite sheet)\b", re.I)
+INTERFACE_CAPTION = re.compile(r"\b(?:hud icon|health bar|mana bar|inventory slot|interface button)\b", re.I)
 DATA_HOME = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 for directory in (NOTEBOOKS / "dataset", NOTEBOOKS / "training", CLIP_DIR):
     sys.path.insert(0, str(directory))
@@ -29,7 +46,7 @@ def json_file(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def prepare(work, atlas_path, limit):
+def prepare(work, atlas_path, limit, max_side):
     from atlas_dataset import AtlasDataset
     from lfm3_training import load_annotations, training_caption
 
@@ -38,26 +55,90 @@ def prepare(work, atlas_path, limit):
     rng = random.Random(42)
     rng.shuffle(annotations)
     pairs = work / "train"
-    pairs.mkdir()
+    if pairs.exists() and any(pairs.iterdir()):
+        raise FileExistsError(f"{pairs} contient déjà des fichiers; choisis un nouveau dossier de travail.")
+    pairs.mkdir(parents=True, exist_ok=True)
     hashes = set()
     collections = Counter()
-    manifest = []
+    candidates = []
+    characters = {
+        "human_like", "anthropomorphic", "humanoid_robotic", "humanoid_unspecified",
+    }
+    creatures = {
+        "animal_like", "insect_like", "arachnid_like", "serpentine", "aquatic_like",
+        "amorphous", "plant_like", "mechanical_non_humanoid", "non_humanoid_unspecified",
+        "animate_unspecified",
+    }
+    asset_families = {"background": "environment", "tile_set": "tile",
+                      "interface_element": "interface", "font_glyph": "interface"}
+    subject_families = dict.fromkeys(characters, "character") | dict.fromkeys(creatures, "creature") | {
+        "object": "object", "weapon": "object", "armor": "object", "projectile": "object",
+        "environment": "environment", "effect": "effect", "interface": "interface",
+        "typography": "interface",
+    }
+    strata = defaultdict(deque)
     for row in annotations:
         source = row["source"]["dataset_path"]
         labels = row["labels"]
         width, height = row["annotated_size"]
         caption = row["caption_candidate"] or ""
-        if (not source.startswith("data/") or not width or not height or max(width, height) > 96
-                or labels.get("asset_type") != "single_sprite" or labels.get("render_family") != "pixel_art"
-                or labels.get("visual_quality") != "clean" or row["need_rework"] is not False
-                or not caption.strip()):
+        if not source.startswith("data/") or NON_PIXEL_ASSETS.search(caption):
             continue
         parts = source.split("/")
         collection = "/".join(parts[1:3]) if parts[1] == "external" else parts[1]
-        if collections[collection] >= max(1, limit // 4):
+        if collection in EXCLUDED_COLLECTIONS or re.search(r"(?:^|[-_/])mask(?:[-_.\/]|$)", source, re.I):
             continue
-        path = atlas.path(source)
-        if not path.is_file():
+        asset = labels.get("asset_type")
+        family = asset_families.get(asset)
+        if asset == "single_sprite":
+            family = subject_families.get(labels.get("subject_type"))
+        if asset in {"single_sprite", "background"} and collection.startswith("kenney") and TERRAIN_CAPTION.search(caption):
+            family = "tile"
+        if asset == "single_sprite" and EFFECT_CAPTION.search(caption):
+            family = "effect"
+        if asset == "single_sprite" and INTERFACE_CAPTION.search(caption):
+            family = "interface"
+        if (not width or not height or max(width, height) > max_side
+                or not family or labels.get("render_family") != "pixel_art"
+                or labels.get("visual_quality") != "clean" or row["need_rework"] is not False
+                or (asset == "single_sprite" and family not in {"environment", "tile"}
+                    and labels.get("background_type") not in {"transparent", "solid_color"})
+                or not caption.strip()):
+            continue
+        size_band = next(bound for bound in (48, 96, 160, 256, float("inf"))
+                         if max(width, height) <= bound)
+        strata[family, size_band].append((row, collection))
+    candidate_count = sum(map(len, strata.values()))
+
+    collection_cap = max(1, limit // 4)
+    selected = []
+    active = deque(sorted(strata))
+    while active and len(selected) < limit:
+        key = active.popleft()
+        candidates = strata[key]
+        while candidates:
+            row, collection = candidates.popleft()
+            digest = row.get("source_image_sha256")
+            if collections[collection] >= collection_cap or not digest or digest in hashes:
+                continue
+            hashes.add(digest)
+            collections[collection] += 1
+            selected.append((row, key[0]))
+            break
+        if candidates:
+            active.append(key)
+
+    # Hydrate only the balanced, eligible subset rather than the full Atlas LFS tree.
+    hydrated = atlas.hydrate((row["source"]["dataset_path"] for row, _ in selected), allow_missing=True)
+    hashes.clear()
+    collections.clear()
+    manifest = []
+    for row, family in selected:
+        source = row["source"]["dataset_path"]
+        labels = row["labels"]
+        caption = row["caption_candidate"] or ""
+        path = hydrated.get(source)
+        if path is None:
             continue
         digest = row["source_image_sha256"]
         with path.open("rb") as stream:
@@ -67,28 +148,142 @@ def prepare(work, atlas_path, limit):
             if digest in hashes or hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                 continue
         with Image.open(path) as original:
-            if max(original.size) > 96:
+            if max(original.size) > max_side:
                 continue
             sprite = original.convert("RGBA")
-        canvas = Image.new("RGBA", (96, 96), "white")
-        canvas.alpha_composite(sprite, ((96 - sprite.width) // 2, (96 - sprite.height) // 2))
-        name = pairs / row["asset_id"]
+        canvas_size = tuple(((size + 15) // 16) * 16 for size in sprite.size)
+        has_alpha = sprite.getchannel("A").getextrema()[0] < 255
+        corners = [sprite.getpixel((x, y)) for x in (0, sprite.width - 1)
+                   for y in (0, sprite.height - 1)]
+        matte = corners[0] if not has_alpha and len(set(corners)) == 1 else "white"
+        canvas = Image.new("RGBA", canvas_size, matte)
+        canvas.alpha_composite(sprite, ((canvas.width - sprite.width) // 2, (canvas.height - sprite.height) // 2))
+        name = pairs / digest
         canvas.convert("RGB").save(name.with_suffix(".png"))
-        text = training_caption(caption, labels, (96, 96), mode="caption_only",
-                                composited_alpha=sprite.getchannel("A").getextrema()[0] < 255)
+        text = training_caption(caption, labels, canvas_size, mode="caption_only",
+                                composited_alpha=has_alpha)
         name.with_suffix(".txt").write_text(text, encoding="utf-8")
         hashes.add(digest)
+        parts = source.split("/")
+        collection = "/".join(parts[1:3]) if parts[1] == "external" else parts[1]
         collections[collection] += 1
         manifest.append({"asset_id": row["asset_id"], "source": source, "image_sha256": digest,
-                         "checkpoint": row["annotation_checkpoint"], "caption": text})
-        if len(manifest) == limit:
-            break
+                         "checkpoint": row["annotation_checkpoint"], "caption": text, "asset_family": family,
+                         "annotated_size": row["annotated_size"], "canvas_size": list(canvas_size),
+                         "review_status": row.get("review_status"),
+                         "rights_status": row.get("rights_status"),
+                         "labels": row["labels"]})
     if len(manifest) < 32:
         raise RuntimeError(f"Only {len(manifest)} eligible images in the Atlas cache. Hydrate more sprites first.")
     atlas._check_revision()
+    rights = Counter(row.get("rights_status") or "unknown" for row in manifest)
+    reviews = Counter(row.get("review_status") or "unknown" for row in manifest)
+    canvas_sizes = Counter("x".join(map(str, row["canvas_size"])) for row in manifest)
     json_file(work / "dataset.json", {"atlas_revision": atlas.revision, "checkpoints": checkpoints,
-                                     "collections": dict(collections), "pairs": manifest})
-    print(f"{len(manifest)} Atlas sprites prepared · {dict(collections)}", flush=True)
+                                     "candidate_count": candidate_count, "collection_cap": collection_cap,
+                                     "excluded_collections": sorted(EXCLUDED_COLLECTIONS),
+                                     "max_side": max_side, "seed": 42, "review_status_counts": dict(reviews),
+                                     "rights_status_counts": dict(rights),
+                                     "collections": dict(collections), "canvas_sizes": dict(canvas_sizes),
+                                     "asset_families": dict(Counter(row["asset_family"] for row in manifest)),
+                                     "pairs": manifest})
+    print(f"{len(manifest)} Atlas sprites prepared · {dict(collections)} · rights {dict(rights)}", flush=True)
+
+
+def supplement_assets(work, source_work, atlas_path):
+    """Add named game asset packs from the same Atlas tree, keeping the step count fixed."""
+    from atlas_dataset import AtlasDataset
+
+    meta = json.loads((source_work / "dataset.json").read_text())
+    atlas = AtlasDataset(ROOT, checkout=atlas_path, refresh=False)
+    if atlas.revision != meta["atlas_revision"]:
+        raise ValueError("Les assets complémentaires doivent provenir de la même révision Atlas.")
+    if (work / "train").exists():
+        raise FileExistsError(f"Choisis un nouveau dossier pour les assets complémentaires : {work}")
+    train = work / "train"
+    train.mkdir(parents=True)
+    packs = [
+        ("data/kenney/desert-shooter-pack/PNG/Interface/Tiles", "interface", 95,
+         "Pixel art game interface element."),
+        ("data/kenney/input-prompts-pixel/Tiles", "interface", 40,
+         "Pixel art game control prompt icon."),
+        ("data/kenney/pixel-platformer-blocks/Tiles", "tile", 145,
+         "Pixel art terrain block tile."),
+        ("data/kenney/pixel-platformer/Tiles/Backgrounds", "environment", 24,
+         "Pixel art platform game background element."),
+        ("data/ninja_adventure/content/particle", "effect", 5,
+         "Pixel art environmental particle sprite."),
+    ]
+    rng = random.Random(42)
+    seen = {row["image_sha256"] for row in meta["pairs"]}
+    supplemental = []
+    for directory, family, limit, caption in packs:
+        candidates = [name for name in atlas.paths(directory) if name.endswith(".png")]
+        candidates.sort()
+        rng.shuffle(candidates)
+        for name, path in atlas.hydrate(candidates[:limit * 2], allow_missing=True).items():
+            if sum(row["pack"] == directory for row in supplemental) >= limit:
+                break
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if digest in seen:
+                continue
+            with Image.open(path) as image:
+                sprite = image.convert("RGBA")
+            if max(sprite.size) > meta["max_side"] or sprite.getchannel("A").getbbox() is None:
+                continue
+            size = tuple(((side + 15) // 16) * 16 for side in sprite.size)
+            if len(sprite.getcolors(2) or []) == 1:
+                continue
+            canvas = Image.new("RGBA", size, "white")
+            canvas.alpha_composite(sprite, ((size[0] - sprite.width) // 2, (size[1] - sprite.height) // 2))
+            if canvas.convert("RGB").getextrema() == ((255, 255),) * 3:
+                continue
+            text = caption
+            if directory.endswith("Tiles") and family == "tile":
+                material = Path(name).parent.name.lower()
+                text = f"Pixel art {material} terrain block tile."
+            if "/particle/" in name:
+                material = path.stem.removeprefix("particle_").replace("_", " ")
+                text = f"Pixel art {material} particle sprite."
+            canvas.convert("RGB").save(train / f"{digest}.png")
+            (train / f"{digest}.txt").write_text(text, encoding="utf-8")
+            seen.add(digest)
+            supplemental.append({
+                "asset_id": f"atlas-pack:{digest}", "source": name, "image_sha256": digest,
+                "checkpoint": None, "caption": text, "asset_family": family, "pack": directory,
+                "annotated_size": list(sprite.size), "canvas_size": list(size),
+                "review_status": "atlas_pack_selection", "rights_status": "unknown",
+                "labels": {"render_family": "pixel_art"},
+            })
+    keep = len(meta["pairs"]) - len(supplemental)
+    if keep < 32:
+        raise ValueError("Le corpus LFM3 doit fournir au moins 32 images.")
+    retained = [row for row in meta["pairs"] if not SCREEN_CAPTION.search(row["caption"])][:keep]
+    for row in retained:
+        if EFFECT_CAPTION.search(row["caption"]):
+            row["asset_family"] = "effect"
+    for row in retained:
+        for extension in ("png", "txt"):
+            filename = f'{row["image_sha256"]}.{extension}'
+            shutil.copyfile(source_work / "train" / filename, train / filename)
+    pairs = retained + supplemental
+    meta.update(
+        pairs=pairs,
+        supplemental_assets=len(supplemental),
+        asset_families=dict(Counter(row["asset_family"] for row in pairs)),
+        canvas_sizes=dict(Counter("x".join(map(str, row["canvas_size"])) for row in pairs)),
+        review_status_counts=dict(Counter(row["review_status"] or "unknown" for row in pairs)),
+        rights_status_counts=dict(Counter(row["rights_status"] or "unknown" for row in pairs)),
+        collections=dict(Counter(
+            "/".join(row["source"].split("/")[1:3])
+            if row["source"].startswith("data/external/") else row["source"].split("/")[1]
+            for row in pairs
+        )),
+    )
+    atlas._check_revision()
+    json_file(work / "dataset.json", meta)
+    print(f"{len(pairs)} images dont {len(supplemental)} compléments Atlas · {meta['asset_families']}", flush=True)
 
 
 def engine_interpreter():
@@ -108,14 +303,17 @@ def train(work, steps):
     model.pop("loras", None)
     model.pop("lora_mode", None)
     model["layer_offloading"] = False
+    dataset = json.loads((work / "dataset.json").read_text(encoding="utf-8"))
+    max_prepared_side = max(max(row["canvas_size"]) for row in dataset["pairs"])
     config = {
         "job": "extension", "config": {"name": "iris-lfm3-pilot", "process": [{
             "type": "sd_trainer", "device": "cuda:0", "training_folder": str(work / "weights"),
             "network": {"type": "lora", "linear": 16, "linear_alpha": 16},
-            "save": {"dtype": "float16", "save_every": max(1, steps // 2),
+            "save": {"dtype": "bf16", "save_every": max(1, min(1000, steps // 20)),
                      "max_step_saves_to_keep": 2, "push_to_hub": False},
-            "datasets": [{"folder_path": str(work / "train"), "caption_ext": "txt", "resolution": [96],
-                          "square_crop": False, "random_crop": False, "cache_text_embeddings": True,
+            "datasets": [{"folder_path": str(work / "train"), "caption_ext": "txt", "resolution": [max_prepared_side],
+                          "bucket_tolerance": 16, "square_crop": False, "random_crop": False,
+                          "cache_text_embeddings": True,
                           "cache_latents_to_disk": False}],
             "train": {"batch_size": 1, "steps": steps, "gradient_checkpointing": True,
                       "train_unet": True, "train_text_encoder": False, "cache_text_embeddings": True,
@@ -139,7 +337,7 @@ def train(work, steps):
     return checkpoint
 
 
-async def generate(work, model_id, lora, prompts, seed):
+async def generate(work, model_id, lora, prompts, seeds):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -148,31 +346,37 @@ async def generate(work, model_id, lora, prompts, seed):
     async with stdio_client(server) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            for identifier, prompt in prompts.items():
-                target = work / "images" / model_id / identifier / f"seed_{seed}.png"
-                if target.is_file():
-                    continue
-                result = await session.call_tool("generate_sprite", {
-                    "prompt": prompt, "seed": seed, "width": 96, "height": 96, "steps": 12,
-                })
-                if result.isError:
-                    raise RuntimeError(result.content[0].text)
-                data = base64.b64decode(result.content[1].data, validate=True)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(data)
-                print(f"{model_id} · {identifier} · {seed}", flush=True)
+            for seed in seeds:
+                for identifier, prompt in prompts.items():
+                    target = work / "images" / model_id / identifier / f"seed_{seed}.png"
+                    if target.is_file():
+                        continue
+                    result = await session.call_tool("generate_sprite", {
+                        "prompt": prompt, "seed": seed, "width": 96, "height": 96, "steps": 12,
+                    })
+                    if result.isError:
+                        raise RuntimeError(result.content[0].text)
+                    data = base64.b64decode(result.content[1].data, validate=True)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data)
+                    print(f"{model_id} · {identifier} · {seed}", flush=True)
 
 
 def score(work, clip, prompts_path):
-    from clip_evaluation import compare_by_prompt, load_manifest, load_prompts, save_csv, score_images
+    from clip_evaluation import (compare_by_prompt, load_manifest, load_prompts,
+                                 load_prompt_families, load_hard_negatives,
+                                 save_csv, score_images)
 
     prompts = load_prompts(prompts_path)
+    prompt_families = load_prompt_families(prompts_path)
+    hard_negatives = load_hard_negatives(prompts_path)
     rows = load_manifest(work / "comparison.csv", prompts, "base")
-    scores = score_images(rows, prompts, clip)
-    summary = compare_by_prompt(scores, "base")
+    scores = score_images(rows, prompts, clip, hard_negatives=hard_negatives)
+    summary = compare_by_prompt(scores, "base", prompt_groups=prompt_families)
     save_csv(work / "scores.csv", scores)
     save_csv(work / "summary.csv", summary)
-    by_pair = {(item["model_id"], item["prompt_id"]): item for item in scores}
+    preview_seed = min({str(item["seed"]) for item in scores})
+    by_pair = {(item["model_id"], item["prompt_id"], str(item["seed"])): item for item in scores}
     sheet = Image.new("RGB", (416, 36 + 224 * len(prompts)), "#F4F5F7")
     draw = ImageDraw.Draw(sheet)
     draw.text((12, 12), "IRIS DE BASE", fill="#171A20")
@@ -180,25 +384,22 @@ def score(work, clip, prompts_path):
     for index, identifier in enumerate(prompts):
         y = 36 + 224 * index
         for x, model in ((12, "base"), (220, "lora")):
-            item = by_pair[model, identifier]
+            item = by_pair[model, identifier, preview_seed]
             with Image.open(item["image_path"]) as image:
                 sheet.paste(image.convert("RGB").resize((192, 192), Image.Resampling.NEAREST), (x, y))
-            draw.text((x, y + 197), f"{identifier}    CLIP {item['clip_similarity_0_100']:.1f}", fill="#171A20")
+            draw.text((x, y + 197), f"{identifier} · seed {preview_seed} · CLIP {item['clip_similarity_0_100']:.1f}", fill="#171A20")
     sheet.save(work / "comparison.png")
     print(json.dumps(summary, indent=2))
 
 
-def evaluate(work, lora, clip, prompt_limit):
+def evaluate(work, lora, clip, seeds):
     from clip_evaluation import load_prompts, write_manifest_template
 
     catalog = load_prompts(CLIP_DIR / "prompts.jsonl")
-    # Interleave families instead of taking only the first characters in the file.
-    identifiers = sorted(catalog, key=lambda key: (key.rsplit("_", 1)[-1], key))
-    prompts = {key: catalog[key] for key in identifiers[:prompt_limit]}
+    prompts = catalog
     prompt_file = work / "prompts.jsonl"
-    seed = 42
     environment = {**dotenv_values(ROOT / "software/.env"), **os.environ}
-    settings = {"prompts": prompts, "seed": seed, "width": 96, "height": 96, "steps": 12,
+    settings = {"prompts": prompts, "seeds": list(seeds), "width": 96, "height": 96, "steps": 12,
                 "guidance": 3.0, "lora": str(lora), "clip": str(clip),
                 "offload": environment.get("IRIS_OFFLOAD", "1.0"),
                 "iris_model": environment.get("IRIS_MODEL_DIR"),
@@ -209,13 +410,12 @@ def evaluate(work, lora, clip, prompt_limit):
     if protocol.exists() and json.loads(protocol.read_bytes()) != settings:
         raise ValueError("Evaluation settings differ from the existing run.")
     json_file(protocol, settings)
-    prompt_file.write_text("".join(json.dumps({"prompt_id": key, "prompt": value}) + "\n"
-                                   for key, value in prompts.items()), encoding="utf-8")
+    prompt_file.write_text((CLIP_DIR / "prompts.jsonl").read_text(encoding="utf-8"), encoding="utf-8")
     manifest = work / "comparison.csv"
     if not manifest.exists():
-        write_manifest_template(manifest, prompts, ["base", "lora"], [seed])
+        write_manifest_template(manifest, prompts, ["base", "lora"], seeds)
     for name, adapter in (("base", None), ("lora", lora)):
-        asyncio.run(generate(work, name, adapter, prompts, seed))
+        asyncio.run(generate(work, name, adapter, prompts, seeds))
     _, python = engine_interpreter()
     subprocess.run([str(python), __file__, "score", str(work), "--clip", str(clip),
                     "--prompts-file", str(prompt_file)], check=True)
@@ -223,26 +423,32 @@ def evaluate(work, lora, clip, prompt_limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare", "train", "evaluate", "score"])
+    parser.add_argument("mode", choices=["prepare", "supplement", "train", "evaluate", "score"])
     parser.add_argument("work", type=Path)
     parser.add_argument("--atlas", type=Path, default=NOTEBOOKS / "dataset/atlas_work/sprite-pixelart-dataset")
     parser.add_argument("--clip", type=Path, default=DATA_HOME / "iris-pixelart/models/clip-vit-base-patch32")
-    parser.add_argument("--steps", type=int, default=240)
-    parser.add_argument("--images", type=int, default=192)
-    parser.add_argument("--prompts", type=int, default=8)
+    parser.add_argument("--steps", type=int, default=2000)
+    parser.add_argument("--images", type=int, default=121434)
+    parser.add_argument("--max-side", type=int, default=256)
+    parser.add_argument("--seeds", nargs="+", type=int, default=[42, 123, 2024])
     parser.add_argument("--prompts-file", type=Path)
+    parser.add_argument("--source-work", type=Path)
     args = parser.parse_args()
     work = args.work.resolve()
     if args.mode == "prepare":
         work.mkdir(parents=True, exist_ok=True)
-        prepare(work, args.atlas, args.images)
+        prepare(work, args.atlas, args.images, args.max_side)
+    elif args.mode == "supplement":
+        if args.source_work is None:
+            parser.error("supplement requiert --source-work.")
+        supplement_assets(work, args.source_work.resolve(), args.atlas)
     elif args.mode == "train":
         print(train(work, args.steps))
     elif args.mode == "evaluate":
         checkpoint = work / "weights/iris-lfm3-pilot/iris-lfm3-pilot.safetensors"
         if not checkpoint.is_file():
             raise FileNotFoundError(checkpoint)
-        evaluate(work, checkpoint, args.clip, args.prompts)
+        evaluate(work, checkpoint, args.clip, args.seeds)
     else:
         score(work, args.clip, args.prompts_file)
 

@@ -1,11 +1,11 @@
 # Comparaison CLIP des modèles de pixel art
 
-Ouvrir [clip_score.ipynb](clip_score.ipynb). Les prompts sont dans [prompts.jsonl](prompts.jsonl). Générer à l'avance les images pour Iris de base, Iris avec LoRA et les modèles à comparer, avec les mêmes prompts et les mêmes nombres d'essais. Le notebook crée un manifeste CSV puis vérifie que chaque modèle couvre les mêmes couples prompt/graine.
+Ouvrir [clip_score.ipynb](clip_score.ipynb). Il compare des images déjà générées avec les mêmes prompts, les mêmes graines et des paramètres de génération documentés. Les 41 prompts couvrent personnages, créatures, objets, environnements, interfaces, effets et tuiles; un contre-prompt par exemple change un attribut à la fois.
 
-Le calcul utilise un modèle CLIP sur CPU par défaut. Indique le dossier local du modèle avec `CLIP_MODEL_DIR`. Les dépendances sont PyTorch, Transformers, Pillow, NumPy, pandas et Matplotlib. Installer `transformers` dans le kernel si nécessaire.
+Le calcul rapporte `100 × max(0, cosinus)` pour une lecture sur 100 et `2,5 × max(0, cosinus)`, la formule CLIPScore publiée. Ces échelles partagent le même cosinus et ne sont pas des notes de qualité absolue. Le rapport inclut la précision et la marge face au contre-prompt, ainsi qu’une différence appariée et son intervalle bootstrap à 95 %. Le rééchantillonnage respecte les familles de prompts, puis les prompts et les graines.
 
-La mesure affichée est **100 × max(0, cosinus CLIP)**, pas la formule ou l'échelle exacte du CLIPScore académique. Elle mesure l'accord entre image et texte, pas la qualité du pixel art. L'aplatissement sur blanc et le prétraitement CLIP sont identiques pour tous les modèles ; ses redimensionnements peuvent lisser les pixels. Les différences entre modèles utilisent des moyennes par prompt, puis un bootstrap apparié des prompts.
+Les images transparentes sont compositées sur blanc avant le prétraitement standard de CLIP. Son redimensionnement peut lisser les pixels; la même chaîne s’applique à tous les modèles. CLIP a des limites pour les attributs fins, les négations et les nombres. Les contre-prompts mesurent donc la sensibilité de CLIP lui-même et ne remplacent pas une revue humaine aveugle ni des préférences collectées sur un échantillon représentatif.
 
-Les données générées et les résultats sont écrits dans `work/`, ignoré par Git. L'évaluation ne publie rien et ne compare pas de modèles pour lesquels les images manquent.
+Le modèle CLIP et le traitement d’images sont consignés avec leur empreinte, les versions logicielles, les graines, les prompts et le manifeste. Les données et résultats locaux sont écrits dans `work/`, ignoré par Git.
 
-Références : [article CLIPScore](https://aclanthology.org/2021.emnlp-main.595/).
+Références : [article CLIPScore](https://aclanthology.org/2021.emnlp-main.595/) et [évaluation des erreurs fines de CLIP](https://aclanthology.org/2024.findings-eacl.14/).

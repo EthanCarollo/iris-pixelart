@@ -26,6 +26,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / ".local"
 DATA_HOME = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+MODEL_HOME = DATA_HOME / "iris-pixelart" / "models"
 load_dotenv(ROOT / ".env")
 
 
@@ -46,7 +47,9 @@ def require_files(directory, *names):
 
 
 def model_config(staging):
-    iris = config_path("IRIS_MODEL_DIR", ".local/models/iris-3b")
+    legacy_iris = STATE / "models" / "iris-3b"
+    iris_default = legacy_iris if (legacy_iris / "config.yaml").is_file() else MODEL_HOME / "iris-3b"
+    iris = config_path("IRIS_MODEL_DIR", iris_default)
     require_files(iris, "config.yaml", "model.safetensors")
     config = yaml.safe_load((iris / "config.yaml").read_text(encoding="utf-8"))
     if not isinstance(config, dict):
@@ -55,13 +58,20 @@ def model_config(staging):
     if not isinstance(text_encoder, dict):
         raise ValueError("text_encoder in the Iris config.yaml must contain a mapping.")
     configured_encoder = text_encoder.get("pretrained")
-    encoder_value = os.environ.get("IRIS_TEXT_ENCODER_DIR") or configured_encoder
-    if not encoder_value:
-        raise ValueError("Set IRIS_TEXT_ENCODER_DIR or text_encoder.pretrained in the Iris config.")
-    encoder = (local_path(encoder_value) if os.environ.get("IRIS_TEXT_ENCODER_DIR")
-               else Path(os.path.abspath(iris / Path(encoder_value).expanduser())))
+    if override := os.environ.get("IRIS_TEXT_ENCODER_DIR"):
+        encoder = local_path(override)
+    else:
+        configured_path = iris / Path(configured_encoder).expanduser() if configured_encoder else None
+        if configured_path and (configured_path / "config.json").is_file():
+            encoder = Path(os.path.abspath(configured_path))
+        else:
+            encoder = MODEL_HOME / "qwen3-vl-4b"
     require_files(encoder, "config.json", "tokenizer.json")
-    if not any(encoder.glob("*.safetensors")):
+    index = encoder / "model.safetensors.index.json"
+    if index.is_file():
+        shards = set(json.loads(index.read_text(encoding="utf-8"))["weight_map"].values())
+        require_files(encoder, *sorted(shards))
+    elif not any(path.is_file() for path in encoder.glob("*.safetensors")):
         raise FileNotFoundError(f"Local text encoder safetensors are missing: {encoder}")
     offload = float(os.environ.get("IRIS_OFFLOAD", "1.0"))
     if not 0 <= offload <= 1:
@@ -208,7 +218,7 @@ async def generate_sprite(
     width: Size = 96,
     height: Size = 96,
     seed: Annotated[int, Field(ge=0, le=2147483647)] = 42,
-    steps: Annotated[int, Field(ge=1, le=60)] = 30,
+    steps: Annotated[int, Field(ge=1, le=100)] = 30,
     guidance: Annotated[float, Field(ge=0, le=12)] = 3.0,
     negative_prompt: Annotated[str, Field(max_length=3000)] = "",
     palette: Palette | None = None,
@@ -246,6 +256,11 @@ def render(engine, sample, palette):
         png.raise_for_status()
         if not png.content.startswith(b"\x89PNG\r\n\x1a\n"):
             raise RuntimeError("AI Toolkit output is not a PNG.")
+        expected_size = sample["width"], sample["height"]
+        with PILImage.open(BytesIO(png.content)) as decoded:
+            if decoded.size != expected_size:
+                raise RuntimeError(f"AI Toolkit returned {decoded.size}, expected {expected_size}.")
+            decoded.verify()
     output = STATE / "generated" / f"iris-{uuid4().hex}.png"
     output.parent.mkdir(parents=True, exist_ok=True)
     data = png.content
@@ -253,6 +268,8 @@ def render(engine, sample, palette):
         "path": str(output), "seed": result.get("seed", sample["seed"]),
         "width": sample["width"], "height": sample["height"],
     }
+    if engine.model.get("loras"):
+        metadata["lora"] = Path(engine.model["loras"][0]["path"]).name
     if palette is not None:
         data, used = apply_palette(data, palette)
         metadata.update(palette=palette, colors_used=used)

@@ -1,0 +1,155 @@
+/* Palette et typographie de la présentation. */
+:root {
+  --paper: #faf8f2;
+  --ink: #242138;
+  --muted: #514b64;
+  --accent: #5741ae;
+  --rule: #dad3ee;
+  --type: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.reveal {
+  font-family: var(--type);
+  font-size: 29px;
+  line-height: 1.48;
+}
+
+.reveal .slides {
+  text-align: left;
+}
+
+.reveal .slides > section {
+  box-sizing: border-box;
+  padding: 86px 112px 72px;
+}
+
+.reveal h1 {
+  margin: 0 0 36px;
+  padding-top: 19px;
+  border-top: 2px solid var(--rule);
+  color: var(--accent);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.reveal h2 {
+  max-width: 890px;
+  margin: 0 0 34px;
+  color: var(--ink);
+  font-size: 68px;
+  font-weight: 750;
+  letter-spacing: -0.055em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.reveal p,
+.reveal ol,
+.reveal ul {
+  max-width: 880px;
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
+.reveal ol,
+.reveal ul {
+  padding-left: 1.35em;
+}
+
+.reveal li + li {
+  margin-top: 15px;
+}
+
+.reveal li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.reveal strong {
+  color: var(--ink);
+  font-weight: 720;
+}
+
+.reveal a,
+.reveal .controls,
+.reveal .progress {
+  color: var(--accent);
+}
+
+.reveal .slide-number {
+  right: auto;
+  left: 18px;
+  bottom: 17px;
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--type);
+}
+
+/* Chaque catégorie est une pile verticale. */
+.reveal .slides > section:not(.stack),
+.reveal .slides > section.stack > section {
+  box-sizing: border-box;
+  padding: 74px 112px 62px;
+}
+
+.reveal .slides > section.stack {
+  padding: 0;
+}
+
+.reveal .chapter h2 {
+  margin: 58px 0 16px;
+  font-size: 150px;
+  letter-spacing: -0.075em;
+}
+
+.reveal .chapter p {
+  font-size: 34px;
+}
+
+.reveal .evidence h2 {
+  font-size: 59px;
+  margin-bottom: 22px;
+}
+
+.reveal .evidence p:has(> img) {
+  float: right;
+  width: 52%;
+  margin: 0 0 12px 32px;
+  text-align: center;
+}
+
+.reveal .evidence img {
+  max-width: 100%;
+  max-height: 360px;
+  margin: 0;
+  vertical-align: middle;
+}
+
+.reveal .evidence p:last-of-type {
+  clear: both;
+  max-width: none;
+  margin: 0;
+  font-size: 20px;
+}
+
+.reveal .adoption p:nth-of-type(2) strong {
+  display: block;
+  font-size: 86px;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.reveal .usage p:nth-of-type(2),
+.reveal .usage p:nth-of-type(3),
+.reveal .reasons p:nth-of-type(2),
+.reveal .reasons p:nth-of-type(3) {
+  padding-top: 12px;
+}

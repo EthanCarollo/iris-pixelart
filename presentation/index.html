@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Iris Pixel Art · Why, How, What</title>
+  <link rel="stylesheet" href="vendor/reveal/dist/reveal.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body>
+  <main class="reveal">
+    <div class="slides">
+      <!-- Chaque groupe contient une grande catégorie et ses sous-diapos.
+           Le texte entre les balises textarea est du Markdown. -->
+      <section>
+        <section id="why" class="chapter" data-markdown>
+          <textarea data-template>
+# Iris Pixel Art
+## Why
+Pourquoi ce projet ?
+          </textarea>
+        </section>
+        <section id="motivation" data-markdown>
+          <textarea data-template>
+# Why · Motivation
+## Mon projet professionnel
+
+Je m’intéresse au **machine learning** et à l’**automatisation**.
+
+Je veux travailler dans une entreprise qui utilise le machine learning pour **automatiser des tâches**.
+          </textarea>
+        </section>
+        <section id="adoption" class="evidence adoption" data-markdown>
+          <textarea data-template>
+# Why · Contexte
+## Qui utilise l’IA générative ?
+
+![Capture du sondage GDC de janvier 2026 : 36 % oui, 64 % non.](assets/gdc-adoption.png)
+
+**40 %** utilisent l’IA générative au travail, selon l’enquête GDC de novembre 2026 auprès des professionnels du jeu vidéo.
+
+[Capture GDC, janvier 2026, p. 19](https://investgame.net/wp-content/uploads/2026/01/2026-01-29-dec052f4_d88e_48ce_9f83_a18ce2f2a6e5_541400_GDC26_PDF_SOTI_Report.pdf#page=19) · [Enquête de novembre 2026](https://gdconf.com/state-of-the-game-industry-november-2026/)
+          </textarea>
+        </section>
+        <section id="usages" class="evidence usage" data-markdown>
+          <textarea data-template>
+# Why · Usages
+## À quoi sert-elle ?
+
+![Capture GDC des usages de l’IA générative : recherche et idéation 81 %, tâches courantes 47 %, aide au code 47 %, prototypage 35 %, génération d’assets 19 %.](assets/gdc-usages.png)
+
+**81 %** pour la recherche ou l’idéation.
+
+**19 %** pour générer des assets.
+
+[GDC, janvier 2026, p. 20](https://investgame.net/wp-content/uploads/2026/01/2026-01-29-dec052f4_d88e_48ce_9f83_a18ce2f2a6e5_541400_GDC26_PDF_SOTI_Report.pdf#page=20) · Utilisateurs interrogés, réponses multiples
+          </textarea>
+        </section>
+        <section id="motivations-gdc" class="evidence reasons" data-markdown>
+          <textarea data-template>
+# Why · Motivations
+## Pourquoi l’utiliser ?
+
+![Témoignage GDC : un responsable de petit studio explique que son équipe peut accomplir davantage avec ces outils.](assets/gdc-petite-equipe.png)
+
+Alléger les **tâches répétitives**.
+
+Explorer une idée ou tester un **prototype** plus tôt.
+
+[Capture GDC, janvier 2026, p. 19](https://investgame.net/wp-content/uploads/2026/01/2026-01-29-dec052f4_d88e_48ce_9f83_a18ce2f2a6e5_541400_GDC26_PDF_SOTI_Report.pdf#page=19) · [Réponses de novembre 2026](https://gdconf.com/state-of-the-game-industry-november-2026/)
+          </textarea>
+        </section>
+      </section>
+
+      <section>
+        <section id="how" class="chapter" data-markdown>
+          <textarea data-template>
+# Iris Pixel Art
+## How
+Comment j’adapte le modèle ?
+          </textarea>
+        </section>
+        <section id="donnees" data-markdown>
+          <textarea data-template>
+# How · Données
+## Des images pour apprendre
+
+- Sélectionner des assets annotés.
+- Conserver plusieurs tailles et proportions.
+          </textarea>
+        </section>
+        <section id="modele" data-markdown>
+          <textarea data-template>
+# How · Modèle
+## Adapter Iris-3B
+
+- Entraîner un **LoRA** pour le pixel art.
+- Comparer les images **avec et sans LoRA**, à paramètres identiques.
+          </textarea>
+        </section>
+      </section>
+
+      <section>
+        <section id="what" class="chapter" data-markdown>
+          <textarea data-template>
+# Iris Pixel Art
+## What
+Que permet l’outil ?
+          </textarea>
+        </section>
+        <section id="outil" data-markdown>
+          <textarea data-template>
+# What · Outil
+## Générer un asset
+
+Décris un personnage, un objet ou un décor.
+
+**Description + dimensions → PNG**
+          </textarea>
+        </section>
+        <section id="demo" data-markdown>
+          <textarea data-template>
+# What · Démo
+## Un appel depuis un client MCP
+
+**Prompt** · Un mage grenouille avec un bâton
+
+**Format** · 96 × 160 pixels
+          </textarea>
+        </section>
+      </section>
+    </div>
+  </main>
+
+  <script src="vendor/reveal/dist/reveal.js"></script>
+  <script src="vendor/reveal/dist/plugin/markdown.js"></script>
+  <script>
+    Reveal.initialize({
+      plugins: [RevealMarkdown],
+      width: 1200,
+      height: 675,
+      margin: 0.045,
+      center: false,
+      hash: true,
+      controls: true,
+      controlsTutorial: false,
+      slideNumber: "c/t",
+      transition: "none"
+    });
+  </script>
+</body>
+</html>
