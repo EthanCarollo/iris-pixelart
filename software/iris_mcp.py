@@ -86,7 +86,10 @@ def model_config(staging):
         config["text_encoder"] = text_encoder
         text_encoder["pretrained"] = str(encoder)
         (staging / "config.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
-        (staging / "model.safetensors").symlink_to(iris / "model.safetensors")
+        link = staging / "model.safetensors"
+        target = iris / "model.safetensors"
+        if not link.is_symlink() or link.resolve() != target.resolve():
+            link.symlink_to(target)
         model["name_or_path"] = str(staging)
     return model
 

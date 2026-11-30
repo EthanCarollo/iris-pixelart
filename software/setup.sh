@@ -2,7 +2,12 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
-UV_PROJECT_ENVIRONMENT="$PWD/.local/mcp" uv sync --python 3.12
+groups=()
+if [[ "${1:-}" == "--experiment" ]]; then
+    groups=(--group experiment)
+    shift
+fi
+UV_PROJECT_ENVIRONMENT="$PWD/.local/mcp" uv sync --python 3.12 "${groups[@]}"
 if [[ ! -f .env ]]; then
     cp .env.example .env
 fi
@@ -24,6 +29,6 @@ if [[ "${1:-}" == "--install-engine" ]]; then
         uv pip install --python venv/bin/python -r requirements.txt
     )
 elif [[ $# != 0 ]]; then
-    echo 'Usage: bash setup.sh [--install-engine]' >&2
+    echo 'Usage: bash setup.sh [--experiment] [--install-engine]' >&2
     exit 2
 fi

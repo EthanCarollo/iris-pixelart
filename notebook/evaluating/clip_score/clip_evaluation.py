@@ -101,13 +101,16 @@ def _on_white(path):
         return base.convert('RGB')
 
 
-def score_images(rows, prompts, model_name='openai/clip-vit-base-patch32', batch_size=8, device='cpu'):
+def score_images(rows, prompts, model_name, batch_size=8, device='cpu'):
     import torch
     from transformers import CLIPModel, CLIPProcessor
     if batch_size < 1:
         raise ValueError('batch_size doit être positif.')
-    processor = CLIPProcessor.from_pretrained(model_name)
-    model = CLIPModel.from_pretrained(model_name).to(device).eval()
+    model_path = Path(model_name).expanduser().resolve()
+    if not model_path.is_dir():
+        raise FileNotFoundError(f"Dossier local CLIP introuvable : {model_path}")
+    processor = CLIPProcessor.from_pretrained(str(model_path), local_files_only=True)
+    model = CLIPModel.from_pretrained(str(model_path), local_files_only=True).to(device).eval()
     # Reject overlong prompts rather than silently scoring a truncated prompt.
     for prompt_id, prompt in prompts.items():
         tokens = processor.tokenizer(prompt, truncation=False)['input_ids']

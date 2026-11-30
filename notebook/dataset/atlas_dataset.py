@@ -11,23 +11,27 @@ LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
 
 
 class AtlasDataset:
-    def __init__(self, project_root):
+    def __init__(self, project_root, *, checkout=None, refresh=True):
         self.url = os.environ.get("ATLAS_DATASET_SSH", ATLAS_URL)
-        configured_dir = os.environ.get("ATLAS_DATASET_DIR")
+        configured_dir = checkout or os.environ.get("ATLAS_DATASET_DIR")
         cache = project_root / "notebook/dataset/atlas_work/sprite-pixelart-dataset"
         existing = project_root / "notebook/dataset/taxonomy/lfm3_work/atlas_dataset"
         self.root = Path(configured_dir).expanduser().resolve() if configured_dir else cache
         if not configured_dir and not cache.exists() and self._has_atlas_origin(existing):
             self.root = existing
 
-        if not self.root.exists():
+        if not self.root.exists() and refresh:
             self.root.parent.mkdir(parents=True, exist_ok=True)
             subprocess.run(
-                ["git", "clone", "--depth=1", "--branch", "main", "--", self.url, str(self.root)],
+                ["git", "-c", "core.longpaths=true", "clone", "--depth=1", "--branch", "main", "--", self.url, str(self.root)],
                 env=self._skip_smudge(), check=True,
             )
         elif not self._has_atlas_origin(self.root):
             raise ValueError(f"Le checkout {self.root} doit avoir {self.url} comme remote origin.")
+
+        if not refresh:
+            self.revision = self._git("rev-parse", "HEAD")
+            return
 
         self._git("fetch", "--no-tags", "origin", "refs/heads/main")
         self.revision = self._git("rev-parse", "FETCH_HEAD")
@@ -50,7 +54,8 @@ class AtlasDataset:
 
     def _git(self, *args, env=None):
         return subprocess.check_output(
-            ["git", "-C", str(self.root), *args], env=env, text=True,
+            ["git", "-c", "core.longpaths=true", "-C", str(self.root), *args],
+            env=env, text=True, encoding="utf-8",
         ).strip()
 
     def _check_revision(self):
@@ -58,12 +63,12 @@ class AtlasDataset:
             raise RuntimeError(f"Le checkout doit être sur la révision Atlas {self.revision}.")
 
     def paths(self, *directories):
-        result = self._git("ls-tree", "-r", "-z", "--name-only", self.revision, "--", *directories)
+        result = self._git("ls-tree", "-r", "--full-tree", "-z", "--name-only", self.revision, "--", *directories)
         return result.rstrip("\0").split("\0") if result else []
 
     def path(self, relative_path):
         relative = PurePosixPath(relative_path)
-        if relative.is_absolute() or not relative.parts or ".." in relative.parts or "\\" in relative_path:
+        if relative.is_absolute() or not relative.parts or ".." in relative.parts or "\\" in relative_path or ":" in relative_path:
             raise ValueError(f"Chemin hors du dataset : {relative_path}")
         return self.root / relative
 
@@ -77,19 +82,28 @@ class AtlasDataset:
         self._check_revision()
         files = {name: self.path(name) for name in dict.fromkeys(relative_paths)}
         pointers = [name for name, path in files.items() if path.is_file() and self.is_pointer(path)]
-        for start in range(0, len(pointers), 250):
-            batch = pointers[start:start + 250]
-            # Git LFS uses comma-separated wildmatch patterns.
-            patterns = ["/" + "".join("\\" + c if c in "*?[]\\" else c for c in name) for name in batch]
-            if any("," in name for name in batch):
-                raise ValueError("Un chemin Git LFS contient une virgule.")
-            self._git("lfs", "fetch", "--include=" + ",".join(patterns), "--exclude=", "origin", self.revision)
-            self._git("lfs", "checkout", "--", *batch)
+        batch, patterns, length = [], [], 0
+        for name in pointers:
+            # The include option splits on commas. A single-character wildcard
+            # matches commas there; checkout is still limited to explicit paths.
+            pattern = "/" + "".join("?" if c == "," else "\\" + c if c in "*?[]\\" else c for c in name)
+            if length + len(pattern) > 12000:
+                self._hydrate_batch(batch, patterns)
+                batch, patterns, length = [], [], 0
+            batch.append(name)
+            patterns.append(pattern)
+            length += len(pattern) + 1
+        if batch:
+            self._hydrate_batch(batch, patterns)
         available = {name: path for name, path in files.items() if path.is_file() and not self.is_pointer(path)}
         if not allow_missing and len(available) != len(files):
             first = next(name for name in files if name not in available)
             raise FileNotFoundError(f"Fichier indisponible dans Atlas à {self.revision} : {first}")
         return available
+
+    def _hydrate_batch(self, files, patterns):
+        self._git("lfs", "fetch", "--include=" + ",".join(patterns), "--exclude=", "origin", self.revision)
+        self._git("lfs", "checkout", "--", *files)
 
     def qwen_annotations(self, override=None, *, exact_palette=False):
         if override:
