@@ -452,7 +452,8 @@ L’ancien dépôt Monster ne contient pas le fichier LoRA; seuls les PNG archiv
     secrets=[HF_SECRET],
 )
 def train_benchmark_publish(run_name: str, archive_path: str, steps: int, repo_id: str,
-                            train_only: bool = False, archive_hash: str = ""):
+                            train_only: bool = False, archive_hash: str = "",
+                            benchmark_only: bool = False):
     import torch
     from huggingface_hub import HfApi
 
@@ -466,9 +467,12 @@ def train_benchmark_publish(run_name: str, archive_path: str, steps: int, repo_i
     archive = VOLUME_PATH / archive_path.lstrip("/")
     dataset_dir = run_root / "dataset"
     provenance = run_root / "input.sha256"
-    if provenance.is_file() and provenance.read_text().strip() != archive_hash:
+    if benchmark_only:
+        if not (dataset_dir / "dataset.json").is_file():
+            raise FileNotFoundError(f"Jeu d’entraînement absent sur le volume Modal : {dataset_dir}")
+    elif provenance.is_file() and provenance.read_text().strip() != archive_hash:
         raise ValueError("Le manifeste d’entrée ne correspond pas au checkpoint présent.")
-    if not (dataset_dir / "dataset.json").is_file():
+    if not benchmark_only and not (dataset_dir / "dataset.json").is_file():
         dataset_dir.mkdir(parents=True, exist_ok=True)
         with tarfile.open(archive, "r:") as bundle:
             bundle.extractall(dataset_dir, filter="data")
@@ -505,18 +509,45 @@ def train_benchmark_publish(run_name: str, archive_path: str, steps: int, repo_i
         if not numbered:
             raise FileNotFoundError(f"LoRA final absent dans {output_root}; journal:\n{_tail(run_root / 'training.log')}")
         lora = numbered[-1]
-    if "HF_TOKEN" not in os.environ:
-        raise RuntimeError("HF_TOKEN absent du secret Modal; le LoRA reste dans le volume Modal.")
-
     if train_only:
         return {"run_name": run_name, "steps": steps, "train_images": expected,
                 "max_resolution": max_side, "lora_file": str(lora),
                 "elapsed_seconds": round(time.monotonic() - started, 2),
                 "training_log_tail": _tail(run_root / "training.log")}
 
+    if benchmark_only:
+        summary, evaluation = _run_benchmark(run_root, lora, iris_dir, text_dir)
+        benchmark = run_root / "benchmark"
+        publish = run_root / "publish"
+        publish.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(lora, publish / "adapter_model.safetensors")
+        shutil.copy2(config_path, publish / "training.yaml")
+        shutil.copy2(dataset_dir / "dataset.json", publish / "dataset.json")
+        shutil.copy2(run_root / "training.log", publish / "training.log")
+        shutil.copytree(benchmark, publish / "benchmark", dirs_exist_ok=True)
+        revision = dataset_meta["atlas_revision"]
+        _write_model_card(publish, dataset_meta, steps, summary, revision, run_name,
+                          evaluation["base_prompt_count"])
+        volume.commit()
+        return {
+            "run_name": run_name,
+            "steps": steps,
+            "train_images": expected,
+            "max_resolution": max_side,
+            "elapsed_seconds": round(time.monotonic() - started, 2),
+            "benchmark_summary": summary,
+            "evaluation": evaluation,
+            "benchmark_path": str(benchmark),
+            "lora_file": str(lora),
+        }
+
+    if "HF_TOKEN" not in os.environ:
+        raise RuntimeError("HF_TOKEN absent du secret Modal; le LoRA reste dans le volume Modal.")
     api = HfApi(token=os.environ["HF_TOKEN"])
     if not api.repo_info(repo_id=repo_id, repo_type="model").private:
         raise PermissionError("Le dépôt HF doit être privé.")
+    summary, evaluation = _run_benchmark(run_root, lora, iris_dir, text_dir)
+    benchmark = run_root / "benchmark"
     publish = run_root / "publish"
     if publish.exists():
         shutil.rmtree(publish)
@@ -525,15 +556,6 @@ def train_benchmark_publish(run_name: str, archive_path: str, steps: int, repo_i
     shutil.copy2(config_path, publish / "training.yaml")
     shutil.copy2(dataset_dir / "dataset.json", publish / "dataset.json")
     shutil.copy2(run_root / "training.log", publish / "training.log")
-    (publish / "README.md").write_text(
-        f"---\nbase_model: {IRIS_REPO}\n---\n# Iris Pixel Art LoRA · 30 novembre 2026\n\n"
-        f"Checkpoint LoRA après {steps:,} étapes. Évaluation en cours.\n",
-        encoding="utf-8")
-    checkpoint = api.upload_folder(folder_path=str(publish), repo_id=repo_id, repo_type="model",
-                                   commit_message=f"Publish {run_name} checkpoint")
-    print(f"Checkpoint privé publié à la révision {checkpoint.oid}.", flush=True)
-    summary, evaluation = _run_benchmark(run_root, lora, iris_dir, text_dir)
-    benchmark = run_root / "benchmark"
     shutil.copytree(benchmark, publish / "benchmark")
     revision = dataset_meta["atlas_revision"]
     _write_model_card(publish, dataset_meta, steps, summary, revision, run_name,
@@ -566,9 +588,39 @@ def train_benchmark_publish(run_name: str, archive_path: str, steps: int, repo_i
     }
 
 
+@app.function(image=HF_IMAGE, cpu=4, memory=8192, timeout=1800,
+              volumes={str(VOLUME_PATH): VOLUME}, secrets=[HF_SECRET])
+def publish_artifacts(run_name: str, repo_id: str):
+    """Publish the already-prepared adapter and benchmark without renting a GPU."""
+    from huggingface_hub import HfApi
+
+    publish = VOLUME_PATH / "runs" / run_name / "publish"
+    adapter = publish / "adapter_model.safetensors"
+    report = publish / "benchmark" / "summary.csv"
+    if not adapter.is_file() or not report.is_file():
+        raise FileNotFoundError(f"Checkpoint ou benchmark manquant dans {publish}.")
+    api = HfApi(token=os.environ["HF_TOKEN"])
+    if not api.repo_info(repo_id=repo_id, repo_type="model").private:
+        raise PermissionError("Le dépôt HF doit être privé.")
+    uploaded = api.upload_folder(
+        folder_path=str(publish),
+        repo_id=repo_id,
+        repo_type="model",
+        commit_message=f"Publish {run_name} BF16 LoRA and paired benchmark",
+    )
+    return {
+        "repo_id": repo_id,
+        "repo_url": f"https://huggingface.co/{repo_id}",
+        "private": True,
+        "commit": str(uploaded.oid),
+        "run_name": run_name,
+    }
+
+
 @app.local_entrypoint()
 def main(work: str, steps: int = 0, repo_id: str = DEFAULT_REPO_ID,
-         train_only: bool = False, gpu_timeout: int = 0, enqueue: bool = False):
+         train_only: bool = False, gpu_timeout: int = 0, enqueue: bool = False,
+         benchmark_only: bool = False, publish_only: bool = False):
     work_dir = Path(work).expanduser().resolve()
     dataset_json = work_dir / "dataset.json"
     if not dataset_json.is_file() or not (work_dir / "train").is_dir():
@@ -577,23 +629,37 @@ def main(work: str, steps: int = 0, repo_id: str = DEFAULT_REPO_ID,
     image_count = len(metadata.get("pairs", []))
     if image_count < 32:
         raise ValueError(f"Corpus trop petit : {image_count} images.")
+    if benchmark_only and publish_only:
+        raise ValueError("Choisis benchmark_only ou publish_only, pas les deux.")
+    if publish_only:
+        dataset_hash = hashlib.sha256(dataset_json.read_bytes()).hexdigest()[:12]
+        remote_run_name = f"{RUN_NAME}-{dataset_hash}"
+        result = publish_artifacts.remote(remote_run_name, repo_id)
+        print(json.dumps(result, indent=2, ensure_ascii=False), flush=True)
+        return
     if steps == 0:
         steps = image_count
     if not 1 <= steps <= image_count:
         raise ValueError(f"steps doit être entre 1 et {image_count}.")
-    archive = work_dir / "modal-input.tar"
-    with tarfile.open(archive, "w") as bundle:
-        bundle.add(work_dir / "train", arcname="train")
-        bundle.add(dataset_json, arcname="dataset.json")
-    with archive.open("rb") as source:
-        archive_hash = hashlib.file_digest(source, "sha256").hexdigest()
-    print(f"Corpus: {image_count:,} sprites · étapes: {steps:,} · SHA256 tar: {archive_hash}", flush=True)
-    assets = cache_hf_assets.remote()
-    print(f"Modèles en cache: {json.dumps(assets, ensure_ascii=False)}", flush=True)
-    repo = ensure_private_repo.remote(repo_id)
-    if not repo["private"]:
-        raise PermissionError("Le dépôt Hugging Face n'est pas privé.")
-    max_timeout = 1200 if train_only else 14400
+    archive_hash = ""
+    if benchmark_only:
+        archive = None
+        print(f"Reprise du benchmark · checkpoint conservé sur Modal · étapes: {steps:,}", flush=True)
+    else:
+        archive = work_dir / "modal-input.tar"
+        with tarfile.open(archive, "w") as bundle:
+            bundle.add(work_dir / "train", arcname="train")
+            bundle.add(dataset_json, arcname="dataset.json")
+        with archive.open("rb") as source:
+            archive_hash = hashlib.file_digest(source, "sha256").hexdigest()
+        print(f"Corpus: {image_count:,} sprites · étapes: {steps:,} · SHA256 tar: {archive_hash}", flush=True)
+        assets = cache_hf_assets.remote()
+        print(f"Modèles en cache: {json.dumps(assets, ensure_ascii=False)}", flush=True)
+    if not benchmark_only:
+        repo = ensure_private_repo.remote(repo_id)
+        if not repo["private"]:
+            raise PermissionError("Le dépôt Hugging Face n'est pas privé.")
+    max_timeout = 3600 if benchmark_only else 1200 if train_only else 14400
     timeout = gpu_timeout or max_timeout
     if not 1 <= timeout <= max_timeout:
         raise ValueError(f"gpu_timeout doit être entre 1 et {max_timeout} secondes.")
@@ -601,10 +667,11 @@ def main(work: str, steps: int = 0, repo_id: str = DEFAULT_REPO_ID,
     suffix = "calibration" if train_only else dataset_hash
     remote_run_name = f"{RUN_NAME}-{suffix}"
     remote_archive = f"/inputs/{remote_run_name}.tar"
-    with VOLUME.batch_upload(force=True) as batch:
-        batch.put_file(str(archive), remote_archive)
+    if not benchmark_only:
+        with VOLUME.batch_upload(force=True) as batch:
+            batch.put_file(str(archive), remote_archive)
     worker = train_benchmark_publish.with_options(timeout=timeout)
-    args = remote_run_name, remote_archive, steps, repo_id, train_only, archive_hash
+    args = remote_run_name, remote_archive, steps, repo_id, train_only, archive_hash, benchmark_only
     if enqueue:
         call = worker.spawn(*args)
         (work_dir / "modal-call-id.txt").write_text(f"{call.object_id}\n", encoding="utf-8")
