@@ -595,6 +595,9 @@ def train_benchmark_publish(run_name: str, archive_path: str, steps: int, repo_i
               volumes={str(VOLUME_PATH): VOLUME}, secrets=[HF_SECRET])
 def publish_artifacts(run_name: str, repo_id: str):
     """Publish the already-prepared adapter and benchmark without renting a GPU."""
+    # A 403 from the Xet write-token endpoint can mask the Hub's upload error;
+    # use the Hub's documented non-Xet transfer path for this small artifact set.
+    os.environ["HF_HUB_DISABLE_XET"] = "1"
     from huggingface_hub import HfApi
 
     publish = VOLUME_PATH / "runs" / run_name / "publish"
