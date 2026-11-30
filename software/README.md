@@ -33,7 +33,7 @@ hf_cli="$data_dir/ai-toolkit/venv/bin/hf"
   --revision adc05b909fb05d4276d26aae5a52b36406b2ef26 --local-dir "$data_dir/models/iris-3b"
 "$hf_cli" download Qwen/Qwen3-VL-4B-Instruct \
   --revision ebb281ec70b05090aa6165b016eac8ec08e71b17 --local-dir "$data_dir/models/qwen3-vl-4b" \
-  --include '*.json' '*.jinja' '*.txt' 'model-*.safetensors'
+  --include '*.json' --include '*.jinja' --include '*.txt' --include 'model-*.safetensors'
 ```
 
 Renseigne les deux dossiers obtenus dans `IRIS_MODEL_DIR` et `IRIS_TEXT_ENCODER_DIR`.
