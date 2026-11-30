@@ -72,8 +72,28 @@ Après la connexion, appelle `generate_sprite` avec un prompt. Les autres argume
 
 Les PNG sont enregistrés sous `software/.local/generated/`. Les journaux du moteur sont sous `software/.local/runs/`. Le premier appel peut prendre quelques minutes pendant le chargement des poids.
 
+### Imposer une palette
+
+Ajoute `palette` à l’appel MCP avec 1 à 256 valeurs `#RRGGBB`. Voici un exemple avec un fond blanc et trois nuances pour le sprite.
+
+```json
+{
+  "prompt": "A green frog mage holding a staff on a white background, pixel art sprite.",
+  "palette": ["#FFFFFF", "#182D1A", "#52AC54", "#A2DF70"]
+}
+```
+
+Le serveur ramène chaque pixel à une couleur autorisée, sans tramage. La même image RGB est renvoyée dans MCP et enregistrée sur disque. Les métadonnées `colors_used` indiquent les couleurs présentes. Une palette fixe les couleurs disponibles, et chaque image utilise celles dont elle a besoin. Inclure le blanc permet de conserver un fond blanc.
+
 Pour vérifier la chaîne complète depuis la racine, génère un sprite de 96 × 96 en passant par MCP :
 
 ```bash
 software/.local/mcp/bin/python software/smoke.py
+```
+
+Pour vérifier aussi la palette du PNG retourné, ajoute les couleurs au test.
+
+```bash
+software/.local/mcp/bin/python software/smoke.py \
+  --color '#FFFFFF' --color '#182D1A' --color '#52AC54' --color '#A2DF70'
 ```

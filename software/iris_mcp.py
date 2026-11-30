@@ -1,6 +1,7 @@
 """Expose local Iris-3B generation to MCP clients over stdio."""
 
 from contextlib import asynccontextmanager, contextmanager
+from io import BytesIO
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -17,6 +18,7 @@ from dotenv import load_dotenv
 import httpx
 from mcp.server.fastmcp import Context, FastMCP, Image
 from mcp.types import ImageContent, TextContent
+from PIL import Image as PILImage
 from pydantic import Field
 import yaml
 
@@ -178,6 +180,22 @@ async def lifespan(_server):
 mcp = FastMCP("Iris-3B Pixel Art", lifespan=lifespan)
 Size = Annotated[int, Field(ge=32, le=512, multiple_of=16)]
 Prompt = Annotated[str, Field(min_length=1, max_length=3000)]
+HexColor = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+Palette = Annotated[list[HexColor], Field(min_length=1, max_length=256)]
+
+
+def apply_palette(png, palette):
+    """Map the RGB image to the requested colors without dithering."""
+    entries = b"".join(bytes.fromhex(color[1:]) for color in palette)
+    reference = PILImage.new("P", (1, 1))
+    # Pillow expects a 256-slot palette. Repeat an allowed color in unused slots.
+    reference.putpalette(entries + entries[-3:] * (256 - len(palette)))
+    with PILImage.open(BytesIO(png)) as source:
+        mapped = source.convert("RGB").quantize(palette=reference, dither=PILImage.Dither.NONE).convert("RGB")
+    used = {"#" + bytes(color).hex().upper() for _, color in mapped.getcolors(maxcolors=256)}
+    output = BytesIO()
+    mapped.save(output, format="PNG")
+    return output.getvalue(), [color for color in palette if color in used]
 
 
 @mcp.tool(structured_output=False)
@@ -190,19 +208,24 @@ async def generate_sprite(
     steps: Annotated[int, Field(ge=1, le=60)] = 30,
     guidance: Annotated[float, Field(ge=0, le=12)] = 3.0,
     negative_prompt: Annotated[str, Field(max_length=3000)] = "",
+    palette: Palette | None = None,
 ) -> list[TextContent | ImageContent]:
-    """Generate a pixel art sprite as RGB PNG. Describe the subject, view, pose and background."""
-    if not prompt.strip():
+    """Generate an RGB PNG sprite. Optional palette (#RRGGBB) restricts every output pixel."""
+    prompt = prompt.strip()
+    if not prompt:
         raise ValueError("Prompt must contain text.")
+    palette = list(dict.fromkeys(color.upper() for color in palette)) if palette is not None else None
+    if palette and len(palette) <= 16:
+        prompt += "\nUse this limited color palette: " + ", ".join(palette) + "."
     engine: IrisEngine = ctx.request_context.lifespan_context
     return await to_thread.run_sync(render, engine, {
-        "prompt": prompt.strip(), "negative_prompt": negative_prompt,
+        "prompt": prompt, "negative_prompt": negative_prompt,
         "width": width, "height": height, "seed": seed,
         "num_inference_steps": steps, "guidance_scale": guidance, "output_ext": "png",
-    })
+    }, palette)
 
 
-def render(engine, sample):
+def render(engine, sample, palette):
     with engine.connect() as (url, headers):
         response = engine.client.post(url + "/generate", headers=headers, timeout=3600, json={
             "model": engine.model, "wait": True, "sample": sample,
@@ -222,13 +245,18 @@ def render(engine, sample):
             raise RuntimeError("AI Toolkit output is not a PNG.")
     output = STATE / "generated" / f"iris-{uuid4().hex}.png"
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(png.content)
+    data = png.content
+    metadata = {
+        "path": str(output), "seed": result.get("seed", sample["seed"]),
+        "width": sample["width"], "height": sample["height"],
+    }
+    if palette is not None:
+        data, used = apply_palette(data, palette)
+        metadata.update(palette=palette, colors_used=used)
+    output.write_bytes(data)
     return [
-        TextContent(type="text", text=json.dumps({
-            "path": str(output), "seed": result.get("seed", sample["seed"]),
-            "width": sample["width"], "height": sample["height"],
-        })),
-        Image(data=png.content, format="png").to_image_content(),
+        TextContent(type="text", text=json.dumps(metadata)),
+        Image(data=data, format="png").to_image_content(),
     ]
 
 
