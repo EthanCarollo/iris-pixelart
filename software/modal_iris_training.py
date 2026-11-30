@@ -673,7 +673,10 @@ def main(work: str, steps: int = 0, repo_id: str = DEFAULT_REPO_ID,
     if not benchmark_only:
         with VOLUME.batch_upload(force=True) as batch:
             batch.put_file(str(archive), remote_archive)
-    worker = train_benchmark_publish.with_options(timeout=timeout)
+    worker = train_benchmark_publish.with_options(
+        timeout=timeout,
+        gpu="L40S" if benchmark_only else "A100-80GB",
+    )
     args = remote_run_name, remote_archive, steps, repo_id, train_only, archive_hash, benchmark_only
     if enqueue:
         call = worker.spawn(*args)
