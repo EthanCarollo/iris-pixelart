@@ -22,6 +22,22 @@ Dans `software/.env`, renseigne :
 
 Sous WSL, utilise des chemins Linux, par exemple `/mnt/c/Models/iris-3b`. Les chemins relatifs partent de `software/`. Le moteur charge les poids depuis le disque en mode hors ligne. Le réglage `IRIS_OFFLOAD` vaut `1.0` par défaut et transfère les couches vers la RAM système pour limiter la VRAM.
 
+### Récupérer les poids officiels
+
+Si les poids ne sont pas déjà disponibles localement, récupère le checkpoint de base de [Sperid Labs](https://huggingface.co/speridlabs/iris-3b/tree/adc05b909fb05d4276d26aae5a52b36406b2ef26) et l’encodeur [Qwen3‑VL‑4B‑Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct/tree/ebb281ec70b05090aa6165b016eac8ec08e71b17). Les deux téléchargements représentent environ 21 Go.
+
+```bash
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/iris-pixelart"
+hf_cli="$data_dir/ai-toolkit/venv/bin/hf"
+"$hf_cli" download speridlabs/iris-3b config.yaml model.safetensors \
+  --revision adc05b909fb05d4276d26aae5a52b36406b2ef26 --local-dir "$data_dir/models/iris-3b"
+"$hf_cli" download Qwen/Qwen3-VL-4B-Instruct \
+  --revision ebb281ec70b05090aa6165b016eac8ec08e71b17 --local-dir "$data_dir/models/qwen3-vl-4b" \
+  --include '*.json' '*.jinja' '*.txt' 'model-*.safetensors'
+```
+
+Renseigne les deux dossiers obtenus dans `IRIS_MODEL_DIR` et `IRIS_TEXT_ENCODER_DIR`.
+
 ## Brancher un client
 
 Sur Linux, configure le programme du serveur MCP avec `/chemin/vers/iris-pixelart/software/.local/mcp/bin/python` et passe le chemin absolu de `software/iris_mcp.py` en argument.
