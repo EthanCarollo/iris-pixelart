@@ -333,8 +333,9 @@ def _run_benchmark(run_root: Path, lora: Path, iris_dir: Path, text_dir: Path):
         by_format.extend({"format": f"{width}x{height}", **row} for row in compare_by_prompt(
             subset, "base", prompt_groups=families, bootstrap_samples=10000, random_seed=42))
     save_csv(benchmark / "summary_by_format.csv", by_format)
+    benchmark_root = benchmark.resolve()
     for row in scores:
-        row["image_path"] = str(Path(row["image_path"]).relative_to(benchmark))
+        row["image_path"] = str(Path(row["image_path"]).resolve().relative_to(benchmark_root))
     save_csv(benchmark / "scores.csv", scores)
     save_csv(benchmark / "summary.csv", summary)
 
