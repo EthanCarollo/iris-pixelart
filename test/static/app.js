@@ -1,4 +1,93 @@
-const form=document.querySelector('#form'), model=document.querySelector('#model'), button=document.querySelector('#submit'), msg=document.querySelector('#message'), state=document.querySelector('#state'), img=document.querySelector('#image'), empty=document.querySelector('#empty'), download=document.querySelector('#download');
-model.addEventListener('change',()=>{const q=model.value==='qwen';document.querySelector('#model-hint').textContent=q?'Qwen utilise un modèle de diffusion latent avec canal alpha.':'Iris génère directement en espace RGB.';for(const id of ['width','height'])document.querySelector('#'+id).step=q?32:16;});
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-form.addEventListener('submit',async e=>{e.preventDefault();msg.textContent='';button.disabled=true;state.textContent='EN COURS';const raw=Object.fromEntries(new FormData(form));for(const key of ['width','height','seed','steps','guidance'])raw[key]=Number(raw[key]);try{let res=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(raw)});let job=await res.json();if(!res.ok)throw Error(typeof job.detail==='string'?job.detail:JSON.stringify(job.detail));for(;;){await sleep(1500);res=await fetch('/api/jobs/'+job.id);const s=await res.json();if(!res.ok)throw Error(s.detail||'Impossible de suivre la génération.');if(s.status==='error')throw Error(s.message);if(s.status==='done'){img.src=s.image_url+'?v='+Date.now();img.hidden=false;empty.hidden=true;download.href=s.image_url;download.hidden=false;document.querySelector('#details').textContent=`${raw.model.toUpperCase()} · ${raw.width}×${raw.height} · SEED ${raw.seed} · ${raw.steps} STEPS`;state.textContent='TERMINÉ';break;}msg.textContent=s.message||'Préparation…';}msg.textContent='';}catch(error){state.textContent='ERREUR';msg.textContent=error.message;}finally{button.disabled=false;}});
+const form = document.querySelector('#form');
+const model = document.querySelector('#model');
+const button = document.querySelector('#submit');
+const msg = document.querySelector('#message');
+const state = document.querySelector('#state');
+const img = document.querySelector('#image');
+const empty = document.querySelector('#empty');
+const download = document.querySelector('#download');
+
+function updateModelHint() {
+  const qwen = model.value === 'qwen';
+  document.querySelector('#model-hint').textContent = qwen
+    ? 'Qwen utilise un modèle de diffusion latent avec canal alpha.'
+    : 'Iris génère directement en espace RGB.';
+  document.querySelector('#palette-hint').textContent = qwen
+    ? 'Codes HEX séparés par des virgules. Pour Qwen, la palette est appliquée après génération, sans tramage.'
+    : 'Codes HEX séparés par des virgules. Iris limite les couleurs du PNG ; jusqu’à 16 couleurs sont aussi ajoutées au prompt.';
+  for (const id of ['width', 'height']) document.querySelector('#' + id).step = qwen ? 32 : 16;
+}
+
+function parsePalette(value) {
+  const colors = value.trim().split(/[\s,;]+/).filter(Boolean)
+    .map(color => color.startsWith('#') ? color : '#' + color);
+  if (colors.length > 256) throw Error('Une palette peut contenir au maximum 256 couleurs.');
+  const invalid = colors.filter(color => !/^#[0-9A-Fa-f]{6}$/.test(color));
+  if (invalid.length) throw Error(`Code(s) HEX invalide(s) : ${invalid.join(', ')}. Utilisez le format #RRGGBB.`);
+  return [...new Set(colors.map(color => color.toUpperCase()))];
+}
+
+model.addEventListener('change', updateModelHint);
+updateModelHint();
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  msg.textContent = '';
+  button.disabled = true;
+  state.textContent = 'EN COURS';
+  const raw = Object.fromEntries(new FormData(form));
+  for (const key of ['width', 'height', 'seed', 'steps', 'guidance']) raw[key] = Number(raw[key]);
+  raw.use_lora = document.querySelector('#use_lora').checked;
+
+  try {
+    const palette = parsePalette(raw.palette || '');
+    if (palette.length) raw.palette = palette;
+    else delete raw.palette;
+
+    let response = await fetch('/api/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(raw),
+    });
+    let job = await response.json();
+    if (!response.ok) throw Error(typeof job.detail === 'string' ? job.detail : JSON.stringify(job.detail));
+
+    let lastPreview = '';
+    for (;;) {
+      await sleep(500);
+      response = await fetch('/api/jobs/' + job.id);
+      const result = await response.json();
+      if (!response.ok) throw Error(result.detail || 'Impossible de suivre la génération.');
+      if (result.status === 'error') throw Error(result.message);
+      if (result.preview_url && result.preview_url !== lastPreview) {
+        img.src = result.preview_url;
+        img.hidden = false;
+        empty.hidden = true;
+        lastPreview = result.preview_url;
+      }
+      if (result.step && result.total) {
+        state.textContent = `DÉBRUITAGE ${result.step}/${result.total}`;
+      }
+      if (result.status === 'done') {
+        img.src = result.image_url + '?v=' + Date.now();
+        img.hidden = false;
+        empty.hidden = true;
+        download.href = result.image_url;
+        download.hidden = false;
+        const paletteInfo = raw.palette?.length ? ` · PALETTE ${raw.palette.length} COULEURS` : '';
+        const modelInfo = raw.use_lora ? 'LORA' : 'BASE';
+        document.querySelector('#details').textContent = `${raw.model.toUpperCase()} ${modelInfo} · ${raw.width}×${raw.height} · SEED ${raw.seed} · ${raw.steps} STEPS${paletteInfo}`;
+        state.textContent = 'TERMINÉ';
+        break;
+      }
+      if (result.message) msg.textContent = result.message;
+    }
+    msg.textContent = '';
+  } catch (error) {
+    state.textContent = 'ERREUR';
+    msg.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});

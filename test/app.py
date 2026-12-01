@@ -1,6 +1,7 @@
 """Local-only web UI for the Iris and Qwen pixel-art adapters."""
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -11,7 +12,7 @@ from tempfile import TemporaryDirectory
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE / 'outputs'
@@ -30,6 +31,25 @@ class Request(BaseModel):
     seed: int = Field(default=42, ge=0, le=2147483647)
     steps: int = Field(default=20, ge=1, le=100)
     guidance: float = Field(default=3.0, ge=0, le=12)
+    use_lora: bool = True
+    palette: list[str] | None = None
+
+    @field_validator('palette')
+    @classmethod
+    def validate_palette(cls, colors):
+        if colors is None:
+            return None
+        if not 1 <= len(colors) <= 256:
+            raise ValueError('A palette must contain between 1 and 256 colors.')
+        normalized = []
+        for color in colors:
+            color = color.strip()
+            if not re.fullmatch(r'#[0-9A-Fa-f]{6}', color):
+                raise ValueError(f'Invalid palette color {color!r}; use #RRGGBB.')
+            color = color.upper()
+            if color not in normalized:
+                normalized.append(color)
+        return normalized
 
     @model_validator(mode='after')
     def validate_request(self):
@@ -50,7 +70,27 @@ def index():
 def get_job(job_id: str):
     if job_id not in jobs:
         raise HTTPException(404, 'Job not found.')
-    return jobs[job_id]
+    result = dict(jobs[job_id])
+    progress_path = OUTPUT / f'{job_id}.progress.json'
+    preview_path = OUTPUT / f'{job_id}.preview.png'
+    if result['status'] == 'running' and progress_path.is_file():
+        try:
+            result.update(json.loads(progress_path.read_text(encoding='utf8')))
+        except (OSError, json.JSONDecodeError):
+            pass
+    if result['status'] == 'running' and preview_path.is_file():
+        version = result.get('step', preview_path.stat().st_mtime_ns)
+        result['preview_url'] = f'/api/previews/{job_id}?v={version}'
+    return result
+
+@app.get('/api/previews/{job_id}')
+def get_preview(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(404, 'Preview not found.')
+    preview = OUTPUT / f'{job_id}.preview.png'
+    if not preview.is_file():
+        raise HTTPException(404, 'Preview not found.')
+    return FileResponse(preview, media_type='image/png', headers={'Cache-Control': 'no-store'})
 
 @app.get('/api/images/{job_id}')
 def get_image(job_id: str):
@@ -59,8 +99,10 @@ def get_image(job_id: str):
     return FileResponse(OUTPUT / f'{job_id}.png', media_type='image/png')
 
 def execute(job_id: str, request: Request):
+    progress = OUTPUT / f'{job_id}.progress.json'
+    preview = OUTPUT / f'{job_id}.preview.png'
     try:
-        jobs[job_id] = {'status':'running', 'message':'Loading the model and generating the sprite. The first run may download weights.'}
+        jobs[job_id] = {'status':'running', 'message':'Chargement du modèle… Le premier lancement peut télécharger des poids.'}
         with TemporaryDirectory(prefix='sharm-test-') as tmp:
             spec = Path(tmp) / 'request.json'
             spec.write_text(request.model_dump_json(), encoding='utf8')
@@ -72,7 +114,10 @@ def execute(job_id: str, request: Request):
             worker = HERE / ('qwen_worker.py' if request.model == 'qwen' else 'iris_worker.py')
             if not Path(python).is_file():
                 raise RuntimeError(f'Python environment not found: {python}. Follow the setup instructions in test/README.md.')
-            result = subprocess.run([python, str(worker), str(spec), str(OUTPUT / f'{job_id}.png')],
+            command = [python, str(worker), str(spec), str(OUTPUT / f'{job_id}.png')]
+            if request.model == 'iris':
+                command.extend([str(progress), str(preview)])
+            result = subprocess.run(command,
                                     capture_output=True, text=True, timeout=3600, env=os.environ.copy())
             if result.returncode:
                 raise RuntimeError((result.stderr or result.stdout)[-3500:])
@@ -83,6 +128,8 @@ def execute(job_id: str, request: Request):
     except Exception as exc:
         jobs[job_id] = {'status':'error','message':str(exc)}
     finally:
+        progress.unlink(missing_ok=True)
+        preview.unlink(missing_ok=True)
         lock.release()
 
 @app.post('/api/generate', status_code=202)

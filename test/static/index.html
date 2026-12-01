@@ -15,14 +15,22 @@
         <h2>Paramètres</h2>
         <label for="model">Modèle</label>
         <select id="model" name="model">
-          <option value="iris">Iris · Pixel Art V2</option>
+          <option value="iris">Iris · Pixel Art V1</option>
           <option value="qwen">Qwen Image 2.1 · Pixel Art V2</option>
         </select>
         <p id="model-hint">Iris génère directement en espace RGB.</p>
+        <label class="toggle" for="use_lora">
+          <input id="use_lora" name="use_lora" type="checkbox" checked>
+          Appliquer le LoRA Pixel Art
+        </label>
+        <p class="hint">Décochez pour lancer le modèle de base sans LoRA.</p>
         <label for="prompt">Prompt</label>
         <textarea id="prompt" name="prompt" required maxlength="3000" rows="4">A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background.</textarea>
         <label for="negative">Contre-prompt (facultatif)</label>
         <input id="negative" name="negative_prompt" placeholder="Ex. blurry, text, watermark" maxlength="3000">
+        <label for="palette">Palette de couleurs (facultative)</label>
+        <input type="text" id="palette" name="palette" placeholder="#FFFFFF, #234F2D, #4F9B43, #F2DF87" autocomplete="off">
+        <p id="palette-hint" class="hint">Codes HEX séparés par des virgules. Iris limite les couleurs du PNG ; jusqu’à 16 couleurs sont aussi ajoutées au prompt.</p>
         <div class="fields">
           <div><label for="width">Largeur</label><input type="number" id="width" name="width" value="96" min="32" max="512" step="16"></div>
           <div><label for="height">Hauteur</label><input type="number" id="height" name="height" value="96" min="32" max="512" step="16"></div>
@@ -38,9 +46,9 @@
         <p>État : <span id="state">PRÊT</span></p>
         <div class="preview">
           <p id="empty">L’image générée apparaîtra ici.</p>
-          <img id="image" alt="Sprite généré" hidden>
+          <img id="image" alt="Sprite généré, aperçu agrandi en pixels nets" hidden>
         </div>
-        <p id="details">PNG · aperçu pixel perfect</p>
+        <p id="details">PNG · aperçu agrandi sans flou</p>
         <a id="download" hidden download="sharm-sprite.png">Télécharger le PNG</a>
         <p id="message" role="status" aria-live="polite"></p>
       </section>

@@ -6,3 +6,4 @@ pillow>=12,<14
 huggingface_hub>=0.30,<4
 python-dotenv>=1,<2
 PyYAML>=6,<7
+numpy>=1.26,<3
