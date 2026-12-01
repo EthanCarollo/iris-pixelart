@@ -25,6 +25,16 @@ test/.venv-qwen/bin/python -m pip install 'git+https://github.com/huggingface/di
 
 Qwen's default is sequential CPU offloading, which reduces VRAM requirements but can be slow. It does not reduce the roughly 33 GB of BF16 weights that must be held in system memory or swap. Allow at least 36 GiB of available RAM plus swap for this configuration; the application checks this before loading and reports the available amount. In WSL, this depends on the WSL memory and swap limits, not just the physical RAM in Windows. To try with less memory at your own risk, set `QWEN_ALLOW_LOW_MEMORY=1`. Set `QWEN_OFFLOAD=model` for model-level offloading or `QWEN_OFFLOAD=none` to keep the pipeline on the GPU if it fits. A different Python interpreter may be selected with `QWEN_PYTHON`. On Windows without WSL, use the corresponding `.venv\Scripts\python.exe` paths; the existing Iris MCP / AI Toolkit setup must also work in that environment.
 
+For example, on a Windows machine with about 32 GB of RAM, you can increase WSL's swap by editing `%UserProfile%\.wslconfig`:
+
+```ini
+[wsl2]
+memory=24GB
+swap=24GB
+```
+
+Merge these settings with any existing configuration rather than replacing it. Run `wsl --shutdown` in PowerShell to apply them; this stops all running WSL distributions and their processes. Reopen WSL and start the interface again. Disk-backed swap may make Qwen inference very slow; these values are an example, not a guarantee of performance. See [Microsoft's WSL configuration documentation](https://learn.microsoft.com/en-us/windows/wsl/wsl-config).
+
 ## Start the interface
 
 ```bash
