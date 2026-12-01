@@ -32,6 +32,7 @@ class Request(BaseModel):
     steps: int = Field(default=20, ge=1, le=100)
     guidance: float = Field(default=3.0, ge=0, le=12)
     use_lora: bool = True
+    compare_lora: bool = False
     palette: list[str] | None = None
 
     @field_validator('palette')
@@ -58,6 +59,8 @@ class Request(BaseModel):
         if not self.prompt.strip():
             raise ValueError('Enter a prompt.')
         multiple = 32 if self.model == 'qwen' else 16
+        if self.model == 'iris' and (self.width < 64 or self.height < 64):
+            raise ValueError('Iris3B requires width and height of at least 64 pixels.')
         if self.width % multiple or self.height % multiple:
             raise ValueError(f'Width and height must be multiples of {multiple} for this model.')
         return self
@@ -79,7 +82,7 @@ def get_job(job_id: str):
         except (OSError, json.JSONDecodeError):
             pass
     if result['status'] == 'running' and preview_path.is_file():
-        version = result.get('step', preview_path.stat().st_mtime_ns)
+        version = f"{result.get('current_variant', 'single')}-{result.get('step', preview_path.stat().st_mtime_ns)}"
         result['preview_url'] = f'/api/previews/{job_id}?v={version}'
     return result
 
@@ -98,14 +101,25 @@ def get_image(job_id: str):
         raise HTTPException(404, 'Image not found.')
     return FileResponse(OUTPUT / f'{job_id}.png', media_type='image/png')
 
+@app.get('/api/images/{job_id}/{variant}')
+def get_comparison_image(job_id: str, variant: str):
+    if job_id not in jobs or variant not in ('base', 'lora'):
+        raise HTTPException(404, 'Image not found.')
+    image = OUTPUT / f'{job_id}-{variant}.png'
+    if not image.is_file():
+        raise HTTPException(404, 'Image not found.')
+    return FileResponse(image, media_type='image/png')
+
 def execute(job_id: str, request: Request):
     progress = OUTPUT / f'{job_id}.progress.json'
     preview = OUTPUT / f'{job_id}.preview.png'
     try:
-        jobs[job_id] = {'status':'running', 'message':'Chargement du modèle… Le premier lancement peut télécharger des poids.'}
+        jobs[job_id] = {
+            'status': 'running',
+            'message': 'Chargement du modèle… Le premier lancement peut télécharger des poids.',
+            'images': [],
+        }
         with TemporaryDirectory(prefix='sharm-test-') as tmp:
-            spec = Path(tmp) / 'request.json'
-            spec.write_text(request.model_dump_json(), encoding='utf8')
             if request.model == 'qwen':
                 default_python = HERE / '.venv-qwen' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
                 python = os.environ.get('QWEN_PYTHON', str(default_python))
@@ -114,19 +128,48 @@ def execute(job_id: str, request: Request):
             worker = HERE / ('qwen_worker.py' if request.model == 'qwen' else 'iris_worker.py')
             if not Path(python).is_file():
                 raise RuntimeError(f'Python environment not found: {python}. Follow the setup instructions in test/README.md.')
-            command = [python, str(worker), str(spec), str(OUTPUT / f'{job_id}.png')]
-            if request.model == 'iris':
-                command.extend([str(progress), str(preview)])
-            result = subprocess.run(command,
-                                    capture_output=True, text=True, timeout=3600, env=os.environ.copy())
-            if result.returncode:
-                raise RuntimeError((result.stderr or result.stdout)[-3500:])
-            image = OUTPUT / f'{job_id}.png'
-            if not image.is_file() or image.stat().st_size == 0:
-                raise RuntimeError('Generation completed without an output image.')
-        jobs[job_id] = {'status':'done', 'image_url':f'/api/images/{job_id}', 'request':request.model_dump()}
+            variants = [('base', False), ('lora', True)] if request.compare_lora else [('single', request.use_lora)]
+            comparison_images = []
+            for variant, use_lora in variants:
+                variant_request = request.model_copy(update={'use_lora': use_lora, 'compare_lora': False})
+                spec = Path(tmp) / f'{variant}-request.json'
+                spec.write_text(variant_request.model_dump_json(), encoding='utf8')
+                image = OUTPUT / (f'{job_id}-{variant}.png' if request.compare_lora else f'{job_id}.png')
+                progress.unlink(missing_ok=True)
+                preview.unlink(missing_ok=True)
+                jobs[job_id].update(
+                    current_variant=variant,
+                    message=('Génération sans LoRA…' if variant == 'base' else 'Génération avec LoRA…')
+                    if request.compare_lora else 'Génération en cours…',
+                )
+                command = [python, str(worker), str(spec), str(image)]
+                if request.model == 'iris':
+                    command.extend([str(progress), str(preview)])
+                result = subprocess.run(command,
+                                        capture_output=True, text=True, timeout=3600, env=os.environ.copy())
+                if result.returncode:
+                    raise RuntimeError((result.stderr or result.stdout)[-3500:])
+                if not image.is_file() or image.stat().st_size == 0:
+                    raise RuntimeError('Generation completed without an output image.')
+                if request.compare_lora:
+                    comparison_images.append({
+                        'variant': variant,
+                        'label': 'Sans LoRA · modèle de base' if variant == 'base' else 'Avec LoRA Pixel Art',
+                        'image_url': f'/api/images/{job_id}/{variant}',
+                    })
+                    jobs[job_id]['images'] = list(comparison_images)
+        if request.compare_lora:
+            jobs[job_id] = {
+                'status': 'done', 'images': comparison_images,
+                'request': request.model_dump(),
+            }
+        else:
+            jobs[job_id] = {
+                'status': 'done', 'image_url': f'/api/images/{job_id}',
+                'request': request.model_dump(),
+            }
     except Exception as exc:
-        jobs[job_id] = {'status':'error','message':str(exc)}
+        jobs[job_id] = {**jobs.get(job_id, {}), 'status': 'error', 'message': str(exc)}
     finally:
         progress.unlink(missing_ok=True)
         preview.unlink(missing_ok=True)

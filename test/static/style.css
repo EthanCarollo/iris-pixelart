@@ -102,6 +102,12 @@ input, select, textarea {
   gap: 0.75rem;
 }
 
+#lora-choice[hidden],
+#single-output[hidden],
+#paired-output[hidden] {
+  display: none;
+}
+
 button {
   margin-top: 1rem;
   padding: 0.4rem 1rem;
@@ -124,6 +130,35 @@ button {
   image-rendering: crisp-edges;
   image-rendering: pixelated;
   margin-inline: auto;
+}
+
+.paired-output {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.generated-result {
+  padding: 1rem;
+  border: 1px solid #ccc;
+  border-radius: 0.4rem;
+}
+
+.generated-result h3 {
+  margin: 0 0 0.75rem;
+}
+
+.generated-result img {
+  display: block;
+  width: min(100%, 640px);
+  height: auto;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  margin: 0 auto 0.75rem;
+}
+
+.generated-result a {
+  display: inline-block;
 }
 
 .comparison-set {

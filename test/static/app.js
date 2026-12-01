@@ -1,12 +1,21 @@
 const form = document.querySelector('#form');
 const model = document.querySelector('#model');
 const loraMode = document.querySelector('#lora-mode');
+const renderMode = document.querySelector('#render-mode');
 const button = document.querySelector('#submit');
 const msg = document.querySelector('#message');
 const state = document.querySelector('#state');
 const img = document.querySelector('#image');
 const empty = document.querySelector('#empty');
 const download = document.querySelector('#download');
+const singleOutput = document.querySelector('#single-output');
+const pairedOutput = document.querySelector('#paired-output');
+const baseImage = document.querySelector('#base-image');
+const baseEmpty = document.querySelector('#base-empty');
+const baseDownload = document.querySelector('#base-download');
+const loraImage = document.querySelector('#lora-image');
+const loraEmpty = document.querySelector('#lora-empty');
+const loraDownload = document.querySelector('#lora-download');
 const generateTab = document.querySelector('#tab-generate');
 const examplesTab = document.querySelector('#tab-examples');
 const generatePanel = document.querySelector('#generate-panel');
@@ -38,6 +47,7 @@ document.querySelector('.tabs').addEventListener('keydown', event => {
 
 function updateModelHint() {
   const qwen = model.value === 'qwen';
+  const compare = renderMode.value === 'compare';
   document.querySelector('#model-hint').textContent = qwen
     ? 'Qwen utilise un modèle de diffusion latent avec canal alpha.'
     : 'Iris3B génère directement en espace RGB. Transformeur en QFloat8 ; encodeur texte en BF16 complet.';
@@ -48,7 +58,16 @@ function updateModelHint() {
   document.querySelector('#palette-hint').textContent = qwen
     ? 'Codes HEX séparés par des virgules. Pour Qwen, la palette est appliquée après génération, sans tramage.'
     : 'Codes HEX séparés par des virgules. Iris limite les couleurs du PNG ; jusqu’à 16 couleurs sont aussi ajoutées au prompt.';
-  for (const id of ['width', 'height']) document.querySelector('#' + id).step = qwen ? 32 : 16;
+  for (const id of ['width', 'height']) {
+    const dimension = document.querySelector('#' + id);
+    dimension.min = qwen ? 32 : 64;
+    dimension.step = qwen ? 32 : 16;
+    if (Number(dimension.value) < Number(dimension.min)) dimension.value = dimension.min;
+  }
+  document.querySelector('#lora-choice').hidden = compare;
+  document.querySelector('#render-hint').textContent = compare
+    ? 'Génère d’abord sans LoRA, puis avec LoRA, avec le même prompt, la même seed et les mêmes réglages.'
+    : 'Générez une seule image avec le LoRA choisi.';
 }
 
 function parsePalette(value) {
@@ -61,6 +80,7 @@ function parsePalette(value) {
 }
 
 model.addEventListener('change', updateModelHint);
+renderMode.addEventListener('change', updateModelHint);
 updateModelHint();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -71,8 +91,21 @@ form.addEventListener('submit', async event => {
   state.textContent = 'EN COURS';
   const raw = Object.fromEntries(new FormData(form));
   for (const key of ['width', 'height', 'seed', 'steps', 'guidance']) raw[key] = Number(raw[key]);
+  raw.compare_lora = raw.render_mode === 'compare';
   raw.use_lora = raw.lora_mode === 'lora';
+  delete raw.render_mode;
   delete raw.lora_mode;
+
+  singleOutput.hidden = raw.compare_lora;
+  pairedOutput.hidden = !raw.compare_lora;
+  for (const [image, placeholder, link] of [
+    [baseImage, baseEmpty, baseDownload], [loraImage, loraEmpty, loraDownload],
+  ]) {
+    image.hidden = true;
+    placeholder.hidden = false;
+    link.hidden = true;
+    image.removeAttribute('src');
+  }
 
   try {
     const palette = parsePalette(raw.palette || '');
@@ -93,17 +126,46 @@ form.addEventListener('submit', async event => {
       response = await fetch('/api/jobs/' + job.id);
       const result = await response.json();
       if (!response.ok) throw Error(result.detail || 'Impossible de suivre la génération.');
-      if (result.status === 'error') throw Error(result.message);
+      for (const item of result.images || []) {
+        const target = item.variant === 'base' ? baseImage : loraImage;
+        const placeholder = item.variant === 'base' ? baseEmpty : loraEmpty;
+        const link = item.variant === 'base' ? baseDownload : loraDownload;
+        target.src = item.image_url + '?v=' + Date.now();
+        target.hidden = false;
+        placeholder.hidden = true;
+        link.href = item.image_url;
+        link.hidden = false;
+      }
       if (result.preview_url && result.preview_url !== lastPreview) {
-        img.src = result.preview_url;
-        img.hidden = false;
-        empty.hidden = true;
+        if (raw.compare_lora) {
+          const target = result.current_variant === 'lora' ? loraImage : baseImage;
+          const placeholder = result.current_variant === 'lora' ? loraEmpty : baseEmpty;
+          target.src = result.preview_url;
+          target.hidden = false;
+          placeholder.hidden = true;
+        } else {
+          img.src = result.preview_url;
+          img.hidden = false;
+          empty.hidden = true;
+        }
         lastPreview = result.preview_url;
       }
-      if (result.step && result.total) {
+      if (result.status === 'error') throw Error(result.message);
+      if (raw.compare_lora) {
+        const current = result.current_variant === 'lora' ? 'AVEC LORA' : 'SANS LORA';
+        state.textContent = result.step && result.total
+          ? `${current} · DÉBRUITAGE ${result.step}/${result.total}`
+          : result.message || current;
+      } else if (result.step && result.total) {
         state.textContent = `DÉBRUITAGE ${result.step}/${result.total}`;
       }
       if (result.status === 'done') {
+        if (raw.compare_lora) {
+          const modelName = raw.model === 'iris' ? 'IRIS3B' : 'QWEN IMAGE 2.1';
+          document.querySelector('#paired-details').textContent = `${modelName} · ${raw.width}×${raw.height} · SEED ${raw.seed} · ${raw.steps} STEPS${raw.palette?.length ? ` · PALETTE ${raw.palette.length} COULEURS` : ''}`;
+          state.textContent = 'TERMINÉ';
+          break;
+        }
         img.src = result.image_url + '?v=' + Date.now();
         img.hidden = false;
         empty.hidden = true;

@@ -27,11 +27,19 @@
           <option value="qwen">Qwen Image 2.1 · Pixel Art V2</option>
         </select>
         <p id="model-hint">Iris3B génère directement en espace RGB. Transformeur en QFloat8 ; encodeur texte en BF16 complet.</p>
-        <label for="lora-mode">LoRA</label>
-        <select id="lora-mode" name="lora_mode">
-          <option value="lora" selected>Avec le LoRA Pixel Art V1</option>
-          <option value="base">Sans LoRA · modèle de base</option>
+        <label for="render-mode">Mode de génération</label>
+        <select id="render-mode" name="render_mode">
+          <option value="single" selected>Une image</option>
+          <option value="compare">Comparer Base et LoRA · 2 images</option>
         </select>
+        <p id="render-hint" class="hint">Générez une image avec le LoRA choisi.</p>
+        <div id="lora-choice">
+          <label for="lora-mode">LoRA</label>
+          <select id="lora-mode" name="lora_mode">
+            <option value="lora" selected>Avec le LoRA Pixel Art V1</option>
+            <option value="base">Sans LoRA · modèle de base</option>
+          </select>
+        </div>
         <label for="prompt">Prompt</label>
         <textarea id="prompt" name="prompt" required maxlength="3000" rows="4">A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background.</textarea>
         <label for="negative">Contre-prompt (facultatif)</label>
@@ -40,8 +48,8 @@
         <input type="text" id="palette" name="palette" placeholder="#FFFFFF, #234F2D, #4F9B43, #F2DF87" autocomplete="off">
         <p id="palette-hint" class="hint">Codes HEX séparés par des virgules. Iris limite les couleurs du PNG ; jusqu’à 16 couleurs sont aussi ajoutées au prompt.</p>
         <div class="fields">
-          <div><label for="width">Largeur</label><input type="number" id="width" name="width" value="96" min="32" max="512" step="16"></div>
-          <div><label for="height">Hauteur</label><input type="number" id="height" name="height" value="96" min="32" max="512" step="16"></div>
+          <div><label for="width">Largeur</label><input type="number" id="width" name="width" value="96" min="64" max="512" step="16"></div>
+          <div><label for="height">Hauteur</label><input type="number" id="height" name="height" value="96" min="64" max="512" step="16"></div>
           <div><label for="seed">Seed</label><input type="number" id="seed" name="seed" value="42" min="0" max="2147483647"></div>
           <div><label for="steps">Steps</label><input type="number" id="steps" name="steps" value="20" min="1" max="100"></div>
           <div><label for="guidance">Guidance</label><input type="number" id="guidance" name="guidance" value="3" min="0" max="12" step="0.1"></div>
@@ -52,12 +60,29 @@
       <section aria-labelledby="result-heading">
         <h2 id="result-heading">Résultat</h2>
         <p>État : <span id="state">PRÊT</span></p>
-        <div class="preview">
-          <p id="empty">L’image générée apparaîtra ici.</p>
-          <img id="image" alt="Sprite généré, aperçu agrandi en pixels nets" hidden>
+        <div id="single-output">
+          <div class="preview">
+            <p id="empty">L’image générée apparaîtra ici.</p>
+            <img id="image" alt="Sprite généré, aperçu agrandi en pixels nets" hidden>
+          </div>
+          <p id="details">PNG · aperçu agrandi sans flou</p>
+          <a id="download" hidden download="sharm-sprite.png">Télécharger le PNG</a>
         </div>
-        <p id="details">PNG · aperçu agrandi sans flou</p>
-        <a id="download" hidden download="sharm-sprite.png">Télécharger le PNG</a>
+        <div id="paired-output" class="paired-output" hidden>
+          <article class="generated-result">
+            <h3>Sans LoRA · modèle de base</h3>
+            <p id="base-empty">En attente de l’image de base…</p>
+            <img id="base-image" alt="Résultat généré sans LoRA" hidden>
+            <a id="base-download" hidden download="iris3b-base.png">Télécharger l’image sans LoRA</a>
+          </article>
+          <article class="generated-result">
+            <h3>Avec LoRA Pixel Art</h3>
+            <p id="lora-empty">En attente de l’image avec LoRA…</p>
+            <img id="lora-image" alt="Résultat généré avec le LoRA Pixel Art" hidden>
+            <a id="lora-download" hidden download="iris3b-lora.png">Télécharger l’image avec LoRA</a>
+          </article>
+          <p id="paired-details">Les deux images utiliseront le même prompt, la même seed et les mêmes réglages.</p>
+        </div>
         <p id="message" role="status" aria-live="polite"></p>
       </section>
       </div>

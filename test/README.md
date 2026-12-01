@@ -49,7 +49,7 @@ test/.venv/bin/python -m uvicorn app:app --app-dir test --host 127.0.0.1 --port 
 
 Open <http://127.0.0.1:7860>. Generation happens locally, one request at a time. First use may download the base weights and adapter, and each request loads its model in an isolated process to release GPU memory afterwards.
 
-Choose **Avec le LoRA Pixel Art** or **Sans LoRA · modèle de base** in the LoRA menu. Iris is labeled Iris3B. Its transformer is quantized to QFloat8 for this local setup, while the text encoder runs in full BF16. Iris displays an RGB estimate from every denoising step while it generates; Qwen shows its final image when generation finishes. Small images are enlarged in the preview with sharp pixel edges; downloaded PNG files keep their generated dimensions.
+Choose **Une image** or **Comparer Base et LoRA · 2 images** in the generation menu. Comparison mode runs the base first and the LoRA second with the same prompt, seed and settings, then shows the base image above the LoRA image. In single-image mode, choose **Avec le LoRA Pixel Art** or **Sans LoRA · modèle de base** in the LoRA menu. Iris is labeled Iris3B. Its transformer is quantized to QFloat8 for this local setup, while the text encoder runs in full BF16. Iris displays an RGB estimate from every denoising step while it generates; Qwen shows its final image when generation finishes. Small images are enlarged in the preview with sharp pixel edges; downloaded PNG files keep their generated dimensions.
 
 The **Exemples** tab compares saved Iris3B results from `test/static/examples/` for a mushroom, a blue knight and a frog wizard. Each prompt shows base and LoRA outputs with the same seed and settings, both with and without a limited palette.
 
@@ -57,6 +57,6 @@ Iris uses the same environment variables as `software/iris_mcp.py`. Set `IRIS_LO
 
 Qwen defaults to `Qwen/Qwen-Image-2.1` and `ethanzxv/Sharm-QwenImage2.1-PixelArt-V2-20261130`. Set `QWEN_BASE_MODEL` or `QWEN_LORA` to use another compatible local path or Hub repository. If the adapter is still private, authenticate locally with `hf auth login` in the Qwen environment. Do not put tokens in the source files.
 
-Qwen dimensions must be multiples of 32; Iris dimensions must be multiples of 16. Qwen can output RGBA, but the pixel-art LoRA was trained on RGB-derived images and transparent output is not guaranteed. Neither model guarantees an exact green background without post-processing.
+Qwen dimensions must be multiples of 32. Iris3B dimensions must be multiples of 16 and at least 64 pixels in each direction. Qwen can output RGBA, but the pixel-art LoRA was trained on RGB-derived images and transparent output is not guaranteed. Neither model guarantees an exact green background without post-processing.
 
 Enter an optional comma-separated palette in `#RRGGBB` format. Iris limits its PNG to those colors (and also adds palettes of up to 16 colors to the prompt). Qwen does not take palette input during diffusion; the site maps its generated pixels to the palette afterward, without dithering, while preserving alpha.
