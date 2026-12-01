@@ -5,9 +5,35 @@ body {
 }
 
 main {
-  max-width: 1000px;
+  max-width: 1200px;
   margin: 2rem auto;
   padding: 0 1rem;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1.5rem 0;
+  border-bottom: 1px solid #ccc;
+}
+
+.tab {
+  margin: 0;
+  padding: 0.55rem 1rem;
+  border: 1px solid #ccc;
+  border-bottom: 0;
+  border-radius: 0.4rem 0.4rem 0 0;
+  background: #f3f3f3;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: #fff;
+  font-weight: 650;
+}
+
+.tab-panel[hidden] {
+  display: none;
 }
 
 .workspace {
@@ -98,6 +124,47 @@ button {
   image-rendering: crisp-edges;
   image-rendering: pixelated;
   margin-inline: auto;
+}
+
+.examples-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.example-card {
+  overflow: hidden;
+  border: 1px solid #ccc;
+  border-radius: 0.4rem;
+  background: #fff;
+}
+
+.example-card > img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #f6f6f6;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.example-copy {
+  padding: 0.9rem;
+}
+
+.example-copy h3 {
+  margin: 0;
+}
+
+.example-copy p {
+  color: #555;
+  font-size: 0.9rem;
+}
+
+.example-copy button {
+  margin-top: 0.25rem;
 }
 
 #message {

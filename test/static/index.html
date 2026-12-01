@@ -10,7 +10,12 @@
   <main>
     <h1>Test de génération pixel art</h1>
     <p>Générez une image en local avec Iris3B ou Qwen.</p>
-    <div class="workspace">
+    <nav class="tabs" role="tablist" aria-label="Vues du laboratoire">
+      <button id="tab-generate" class="tab" type="button" role="tab" aria-selected="true" aria-controls="generate-panel">Générer</button>
+      <button id="tab-examples" class="tab" type="button" role="tab" aria-selected="false" aria-controls="examples-panel" tabindex="-1">Exemples</button>
+    </nav>
+    <section id="generate-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-generate">
+      <div class="workspace">
       <form id="form">
         <h2>Paramètres</h2>
         <div class="label-row">
@@ -55,7 +60,44 @@
         <a id="download" hidden download="sharm-sprite.png">Télécharger le PNG</a>
         <p id="message" role="status" aria-live="polite"></p>
       </section>
-    </div>
+      </div>
+    </section>
+    <section id="examples-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-examples" hidden>
+      <h2>Exemples pré-générés</h2>
+      <p>Parcourez des sorties Iris3B déjà enregistrées. Les images s’affichent sans relancer de génération.</p>
+      <div class="examples-grid">
+        <article class="example-card">
+          <img src="/static/examples/blue-knight.png" alt="Chevalier bleu en pixel art tenant un bouclier" width="96" height="96">
+          <div class="example-copy">
+            <h3>Chevalier bleu</h3>
+            <p>Iris3B · LoRA Pixel Art V1 · 96 × 96</p>
+            <button type="button" class="use-example" data-model="iris" data-use-lora="true" data-prompt="A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background." data-width="96" data-height="96" data-seed="42" data-steps="20" data-guidance="3">Reprendre ces réglages</button>
+          </div>
+        </article>
+        <article class="example-card">
+          <img src="/static/examples/green-sprite.png" alt="Personnage vert en pixel art" width="96" height="96">
+          <div class="example-copy">
+            <h3>Personnage vert</h3>
+            <p>Iris3B · LoRA Pixel Art V1 · 96 × 96</p>
+          </div>
+        </article>
+        <article class="example-card">
+          <img src="/static/examples/green-palette.png" alt="Sprite vert en pixel art avec une palette limitée" width="96" height="96">
+          <div class="example-copy">
+            <h3>Palette limitée</h3>
+            <p>Iris3B · LoRA Pixel Art V1 · palette personnalisée · 96 × 96</p>
+          </div>
+        </article>
+        <article class="example-card">
+          <img src="/static/examples/red-mushroom.png" alt="Champignon rouge en pixel art" width="64" height="64">
+          <div class="example-copy">
+            <h3>Champignon rouge</h3>
+            <p>Iris3B · LoRA Pixel Art V1 · palette 4 couleurs · 64 × 64</p>
+            <button type="button" class="use-example" data-model="iris" data-use-lora="true" data-prompt="A tiny pixel art red mushroom on white background" data-palette="#FFFFFF, #111111, #E03030, #E0C030" data-width="64" data-height="64" data-seed="23" data-steps="4" data-guidance="3">Reprendre ces réglages</button>
+          </div>
+        </article>
+      </div>
+    </section>
   </main>
   <script src="/static/app.js"></script>
 </body>
