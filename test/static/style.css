@@ -21,6 +21,31 @@ label {
   margin-top: 1rem;
 }
 
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.label-row label {
+  margin-bottom: 0;
+}
+
+.badge {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid #c7c7c7;
+  border-radius: 999px;
+  color: #444;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.badge[hidden] {
+  display: none;
+}
+
 input, select, textarea {
   box-sizing: border-box;
   width: 100%;

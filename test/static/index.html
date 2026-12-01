@@ -9,21 +9,24 @@
 <body>
   <main>
     <h1>Test de génération pixel art</h1>
-    <p>Générez une image en local avec Iris ou Qwen.</p>
+    <p>Générez une image en local avec Iris3B ou Qwen.</p>
     <div class="workspace">
       <form id="form">
         <h2>Paramètres</h2>
-        <label for="model">Modèle</label>
+        <div class="label-row">
+          <label for="model">Modèle</label>
+          <span id="precision-hint" class="badge">Encodeur texte · Full BF16</span>
+        </div>
         <select id="model" name="model">
-          <option value="iris">Iris · Pixel Art V1</option>
+          <option value="iris">Iris3B</option>
           <option value="qwen">Qwen Image 2.1 · Pixel Art V2</option>
         </select>
-        <p id="model-hint">Iris génère directement en espace RGB.</p>
-        <label class="toggle" for="use_lora">
-          <input id="use_lora" name="use_lora" type="checkbox" checked>
-          Appliquer le LoRA Pixel Art
-        </label>
-        <p class="hint">Décochez pour lancer le modèle de base sans LoRA.</p>
+        <p id="model-hint">Iris3B génère directement en espace RGB. Transformeur en QFloat8 ; encodeur texte en BF16 complet.</p>
+        <label for="lora-mode">LoRA</label>
+        <select id="lora-mode" name="lora_mode">
+          <option value="lora" selected>Avec le LoRA Pixel Art V1</option>
+          <option value="base">Sans LoRA · modèle de base</option>
+        </select>
         <label for="prompt">Prompt</label>
         <textarea id="prompt" name="prompt" required maxlength="3000" rows="4">A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background.</textarea>
         <label for="negative">Contre-prompt (facultatif)</label>

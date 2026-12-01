@@ -49,7 +49,7 @@ test/.venv/bin/python -m uvicorn app:app --app-dir test --host 127.0.0.1 --port 
 
 Open <http://127.0.0.1:7860>. Generation happens locally, one request at a time. First use may download the base weights and adapter, and each request loads its model in an isolated process to release GPU memory afterwards.
 
-The **Appliquer le LoRA Pixel Art** checkbox is selected by default. Uncheck it to run the base model by itself. Iris displays an RGB estimate from every denoising step while it generates; Qwen shows its final image when generation finishes. Small images are enlarged in the preview with sharp pixel edges; downloaded PNG files keep their generated dimensions.
+Choose **Avec le LoRA Pixel Art** or **Sans LoRA · modèle de base** in the LoRA menu. Iris is labeled Iris3B. Its transformer is quantized to QFloat8 for this local setup, while the text encoder runs in full BF16. Iris displays an RGB estimate from every denoising step while it generates; Qwen shows its final image when generation finishes. Small images are enlarged in the preview with sharp pixel edges; downloaded PNG files keep their generated dimensions.
 
 Iris uses the same environment variables as `software/iris_mcp.py`. Set `IRIS_LORA_PATH` to an existing local adapter to avoid downloading it; otherwise the adapter is fetched from `ethanzxv/Sharm-Iris-PixelArt-V1-20261130`. See [the MCP setup](../software/README.md) for the required Iris model, Qwen3-VL text encoder and AI Toolkit configuration.
 

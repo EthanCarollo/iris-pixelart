@@ -1,5 +1,6 @@
 const form = document.querySelector('#form');
 const model = document.querySelector('#model');
+const loraMode = document.querySelector('#lora-mode');
 const button = document.querySelector('#submit');
 const msg = document.querySelector('#message');
 const state = document.querySelector('#state');
@@ -11,7 +12,11 @@ function updateModelHint() {
   const qwen = model.value === 'qwen';
   document.querySelector('#model-hint').textContent = qwen
     ? 'Qwen utilise un modèle de diffusion latent avec canal alpha.'
-    : 'Iris génère directement en espace RGB.';
+    : 'Iris3B génère directement en espace RGB. Transformeur en QFloat8 ; encodeur texte en BF16 complet.';
+  document.querySelector('#precision-hint').hidden = qwen;
+  loraMode.options[0].textContent = qwen
+    ? 'Avec le LoRA Pixel Art V2'
+    : 'Avec le LoRA Pixel Art V1';
   document.querySelector('#palette-hint').textContent = qwen
     ? 'Codes HEX séparés par des virgules. Pour Qwen, la palette est appliquée après génération, sans tramage.'
     : 'Codes HEX séparés par des virgules. Iris limite les couleurs du PNG ; jusqu’à 16 couleurs sont aussi ajoutées au prompt.';
@@ -38,7 +43,8 @@ form.addEventListener('submit', async event => {
   state.textContent = 'EN COURS';
   const raw = Object.fromEntries(new FormData(form));
   for (const key of ['width', 'height', 'seed', 'steps', 'guidance']) raw[key] = Number(raw[key]);
-  raw.use_lora = document.querySelector('#use_lora').checked;
+  raw.use_lora = raw.lora_mode === 'lora';
+  delete raw.lora_mode;
 
   try {
     const palette = parsePalette(raw.palette || '');
@@ -76,8 +82,9 @@ form.addEventListener('submit', async event => {
         download.href = result.image_url;
         download.hidden = false;
         const paletteInfo = raw.palette?.length ? ` · PALETTE ${raw.palette.length} COULEURS` : '';
-        const modelInfo = raw.use_lora ? 'LORA' : 'BASE';
-        document.querySelector('#details').textContent = `${raw.model.toUpperCase()} ${modelInfo} · ${raw.width}×${raw.height} · SEED ${raw.seed} · ${raw.steps} STEPS${paletteInfo}`;
+        const modelInfo = raw.use_lora ? 'AVEC LORA' : 'SANS LORA';
+        const modelName = raw.model === 'iris' ? 'IRIS3B' : 'QWEN IMAGE 2.1';
+        document.querySelector('#details').textContent = `${modelName} · ${modelInfo} · ${raw.width}×${raw.height} · SEED ${raw.seed} · ${raw.steps} STEPS${paletteInfo}`;
         state.textContent = 'TERMINÉ';
         break;
       }
