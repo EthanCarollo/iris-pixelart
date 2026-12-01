@@ -21,7 +21,7 @@ type AnnotationResponse = {
   filtered: number
   offset: number
   limit: number
-  source: 'local' | 'huggingface'
+  source: 'local' | 'atlas'
   facets: { asset_type: string[]; subject_type: string[]; visual_quality: string[]; need_rework: string[] }
   rows: Annotation[]
 }
@@ -119,13 +119,13 @@ onUnmounted(() => clearTimeout(searchTimer))
     <div class="qwen-summary" aria-live="polite">
       <span>{{ result?.total.toLocaleString('fr-FR') || '…' }} annotations Qwen3.8</span>
       <span>{{ result?.filtered.toLocaleString('fr-FR') || 0 }} résultat{{ result?.filtered === 1 ? '' : 's' }}</span>
-      <span v-if="result">Source {{ result.source === 'local' ? 'locale' : 'Hugging Face' }}</span>
+      <span v-if="result">Source {{ result.source === 'local' ? 'locale' : 'Atlas' }}</span>
       <span v-if="loading">Chargement…</span>
     </div>
 
     <section v-if="error" class="qwen-error" role="alert">
       <h2>Annotations indisponibles</h2><p>{{ error }}</p>
-      <p>En local, lance le viewer depuis <code>dataset-viewer/</code>. Pour un Space privé, configure le secret HF_TOKEN et le chemin du snapshot Qwen3.8.</p>
+      <p>En local, vérifie le clone SSH Atlas et lance le viewer depuis <code>dataset-viewer/</code>. Pour un Space privé, inclus le snapshot Qwen3.8 dans le paquet.</p>
     </section>
 
     <section v-else class="qwen-grid" aria-label="Images annotées">

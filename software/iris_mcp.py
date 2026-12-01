@@ -78,8 +78,9 @@ def model_config(staging):
         raise ValueError("IRIS_OFFLOAD must be between 0 and 1.")
     model = {
         "arch": "iris3b", "name_or_path": str(iris), "te_name_or_path": str(encoder),
-        "dtype": "bf16", "quantize": True, "qtype": "qfloat8",
-        "quantize_te": True, "qtype_te": "qfloat8", "low_vram": True,
+        # Keep both the Iris transformer and text encoder in unquantized BF16.
+        "dtype": "bf16", "quantize": False,
+        "te_dtype": "bf16", "quantize_te": False, "low_vram": True,
         "layer_offloading": offload > 0,
         "layer_offloading_transformer_percent": offload,
         "layer_offloading_text_encoder_percent": offload,

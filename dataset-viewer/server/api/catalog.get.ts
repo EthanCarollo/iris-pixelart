@@ -1,5 +1,4 @@
 import { loadCatalog } from '../utils/catalog'
-import { findSourceMetadata } from '../utils/source-metadata'
 
 export default defineEventHandler(async event => {
   const { images, annotations } = await loadCatalog()
@@ -11,13 +10,17 @@ export default defineEventHandler(async event => {
   const limit = Math.min(100, Math.max(1, Number.parseInt(String(query.limit || '24'), 10) || 24))
   const detail = query.detail === '1'
   const page = filtered.slice(offset, offset + limit)
-  const metadata = detail ? await Promise.all(page.map(image => findSourceMetadata(image.path))) : []
   return {
     total: images.length, filtered: filtered.length, offset, limit,
-    rows: page.map((image, index) => ({
-      ...image, position: offset + index, annotated: annotations.has(image.path),
-      image_url: `/api/local-dataset/image?path=${encodeURIComponent(image.path)}`,
-      ...(detail ? { annotation: annotations.get(image.path) || null, metadata: metadata[index] || null } : {})
-    }))
+    rows: page.map((image, index) => {
+      const annotation = annotations.get(image.path) || null
+      return {
+        ...image,
+        position: offset + index,
+        annotated: annotations.has(image.path),
+        image_url: `/api/local-dataset/image?path=${encodeURIComponent(image.path)}`,
+        ...(detail ? { annotation, metadata: annotation?.source_metadata || null } : {})
+      }
+    })
   }
 })

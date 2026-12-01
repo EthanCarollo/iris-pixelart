@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import subprocess
+import tempfile
 
 
 ATLAS_URL = "ssh://git@atlas.methil.group:2222/sprite-pixelart-dataset.git"
@@ -77,11 +78,14 @@ class AtlasDataset:
         with path.open("rb") as stream:
             return stream.read(len(LFS_POINTER)) == LFS_POINTER
 
-    def hydrate(self, relative_paths, *, allow_missing=False):
+    def hydrate(self, relative_paths, *, allow_missing=False, checkout_filter=False):
         """Download only the requested pointer files for this revision."""
         self._check_revision()
         files = {name: self.path(name) for name in dict.fromkeys(relative_paths)}
         pointers = [name for name, path in files.items() if path.is_file() and self.is_pointer(path)]
+        if checkout_filter and pointers:
+            self._hydrate_exact_paths(pointers)
+            pointers = []
         batch, patterns, length = [], [], 0
         # Linux limits a single argv string to 128 KiB. Keep include patterns
         # comfortably below that while avoiding thousands of tiny LFS fetches.
@@ -107,6 +111,49 @@ class AtlasDataset:
     def _hydrate_batch(self, files, patterns):
         self._git("lfs", "fetch", "--include=" + ",".join(patterns), "--exclude=", "origin", self.revision)
         self._git("lfs", "checkout", "--", *files)
+
+    def _hydrate_exact_paths(self, paths):
+        git = ["git", "-c", "core.longpaths=true", "-C", str(self.root)]
+        if not hasattr(self, "_lfs_tree_entries"):
+            listing = subprocess.check_output([*git, "ls-tree", "-r", "-z", self.revision, "--",
+                                               ".gitattributes", "data", "source_sheets"])
+            self._lfs_tree_entries = {}
+            for record in listing.rstrip(b"\0").split(b"\0"):
+                if record:
+                    entry, name = record.split(b"\t", 1)
+                    self._lfs_tree_entries[os.fsdecode(name)] = entry
+
+        # A local tree with only the requested pointers lets Git LFS fetch them
+        # in a batch without a glob scan across the complete dataset. The commit
+        # is unreferenced and never updates the working branch or a remote ref.
+        entries = self._lfs_tree_entries
+        records = [entries[".gitattributes"] + b"\t.gitattributes\0"] if ".gitattributes" in entries else []
+        targets = [name for name in paths if name in entries]
+        if not targets:
+            return
+        for i, name in enumerate(targets):
+            records.append(entries[name] + f"\t{i}.png".encode() + b"\0")
+        tree = subprocess.check_output([*git, "mktree", "-z"], input=b"".join(records)).decode().strip()
+        subset = self._git("-c", "user.name=Atlas cache", "-c", "user.email=atlas-cache@localhost",
+                           "commit-tree", tree, "-m", "Atlas LFS subset")
+        self._git("lfs", "fetch", "--include=", "--exclude=", "origin", subset)
+
+        # Git's checkout filter materializes the now-cached objects at exact
+        # paths. Use a fresh destination since the pointer may match the index.
+        env = dict(os.environ, GIT_LFS_SKIP_DOWNLOAD_ERRORS="0")
+        env.pop("GIT_LFS_SKIP_SMUDGE", None)
+        git_dir = self._git("rev-parse", "--absolute-git-dir")
+        with tempfile.TemporaryDirectory(prefix="atlas-lfs-", dir=git_dir) as temporary:
+            subprocess.run(
+                [*git, "checkout-index", f"--prefix={temporary}{os.sep}", "-z", "--stdin"],
+                input=b"".join(os.fsencode(name) + b"\0" for name in targets),
+                env=env, check=True,
+            )
+            for name in targets:
+                hydrated = Path(temporary) / name
+                original = self.path(name)
+                if hydrated.is_file() and not self.is_pointer(hydrated) and self.is_pointer(original):
+                    hydrated.replace(original)
 
     def qwen_annotations(self, override=None, *, exact_palette=False):
         if override:

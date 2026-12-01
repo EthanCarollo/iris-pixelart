@@ -1,12 +1,25 @@
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { atlasDatasetRoot } from './atlas'
 
 type ImageRow = { path: string; caption: string; folder: string; name: string }
 type Annotation = { source?: { root?: string; relative_path?: string }; model?: string; labels?: Record<string, unknown>; color_measurements?: any; [key: string]: any }
-const indexPath = resolve(process.cwd(), 'datasets/pixelart-dataset/viewer-index.json')
+const indexCandidates = [
+  resolve(process.cwd(), 'datasets/atlas/viewer-index.json'),
+  resolve(process.cwd(), 'data/atlas_viewer_index.json')
+]
 const work = resolve(process.cwd(), '../notebook/dataset/taxonomy/taxonomy_work')
-const livePath = resolve(work, 'annotations_v3_4_full_color.jsonl')
-const palettePath = resolve(work, 'annotations_v3_4_exact_palette.jsonl')
+const atlasAnnotations = resolve(atlasDatasetRoot(), 'annotations/taxonomy_runs/20261110T125325Z')
+const livePaths = [
+  process.env.QWEN_ANNOTATIONS_PATH,
+  resolve(work, 'annotations_v3_4_full_color.jsonl'),
+  resolve(atlasAnnotations, 'annotations_v3_4_color_partial.jsonl')
+].filter((value): value is string => Boolean(value))
+const palettePaths = [
+  resolve(work, 'annotations_v3_4_exact_palette.jsonl'),
+  resolve(process.cwd(), 'data/qwen_annotations.jsonl')
+]
 let version = ''
 let pending: Promise<Catalog> | null = null
 export type Catalog = { images: ImageRow[]; annotations: Map<string, Annotation> }
@@ -34,14 +47,16 @@ async function readAnnotations(path: string, rows: Map<string, Annotation>, pale
   }
 }
 export async function loadCatalog(): Promise<Catalog> {
-  const next = (await Promise.all([indexPath, livePath, palettePath].map(signature))).join('|')
+  const indexPath = indexCandidates.find(existsSync) || indexCandidates[0]!
+  const files = [indexPath, ...livePaths, ...palettePaths]
+  const next = (await Promise.all(files.map(signature))).join('|')
   if (pending && version === next) return pending
   version = next
   pending = (async () => {
     const images = JSON.parse(await readFile(indexPath, 'utf8')) as ImageRow[]
     const annotations = new Map<string, Annotation>()
-    await readAnnotations(livePath, annotations)
-    await readAnnotations(palettePath, annotations, true)
+    for (const path of livePaths) await readAnnotations(path, annotations)
+    for (const path of palettePaths) await readAnnotations(path, annotations, true)
     return { images, annotations }
   })().catch(error => { pending = null; throw error })
   return pending

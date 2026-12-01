@@ -1,14 +1,18 @@
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
 
 type LocalImage = { path: string; caption: string; folder: string; name: string }
 
-const datasetRoot = resolve(process.cwd(), 'datasets', 'pixelart-dataset')
+const indexCandidates = [
+  resolve(process.cwd(), 'datasets/atlas/viewer-index.json'),
+  resolve(process.cwd(), 'data/atlas_viewer_index.json')
+]
 let indexPromise: Promise<LocalImage[]> | null = null
 let indexMtime = -1
 
 async function loadIndex(): Promise<LocalImage[]> {
-  const indexPath = resolve(datasetRoot, 'viewer-index.json')
+  const indexPath = indexCandidates.find(existsSync) || indexCandidates[0]!
   const mtime = (await stat(indexPath)).mtimeMs
   if (!indexPromise || mtime !== indexMtime) {
     indexMtime = mtime
@@ -40,8 +44,8 @@ export default defineEventHandler(async (event) => {
       { name: 'filename', type: { dtype: 'string', _type: 'Value' } }
     ]
     return {
-      dataset: 'ethanzxv/pixelart-dataset',
-      source: 'local',
+      dataset: process.env.ATLAS_DATASET_URL || 'https://atlas.methil.group/datasets/sprite-pixelart-dataset',
+      source: 'atlas',
       features,
       rows: matches.slice(offset, offset + length).map((image, index) => ({
         row_idx: offset + index,
@@ -56,6 +60,6 @@ export default defineEventHandler(async (event) => {
       num_rows_per_page: length
     }
   } catch {
-    throw createError({ statusCode: 404, statusMessage: 'Le dataset local n’est pas encore téléchargé.' })
+    throw createError({ statusCode: 404, statusMessage: 'Index Atlas indisponible. Lance npm run atlas:sync depuis dataset-viewer.' })
   }
 })

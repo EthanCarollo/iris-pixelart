@@ -2,38 +2,25 @@ import { readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import { spawnSync, spawn } from 'node:child_process'
 
-let envFile
-try { envFile = parseEnv(readFileSync('.env', 'utf8')) } catch {
-  console.error('Fichier dataset-viewer/.env introuvable ou invalide. Ajoute HF_TOKEN dans ce fichier.')
-  process.exit(1)
-}
-const token = envFile.HF_TOKEN?.trim()
-if (!token) {
-  console.error('HF_TOKEN est obligatoire dans dataset-viewer/.env.')
-  process.exit(1)
-}
-process.env.HF_TOKEN = token
-process.env.HF_ACCESS_TOKEN = token
-const repo = 'ethanzxv/pixelart-dataset'
-let response
 try {
-  response = await fetch(`https://huggingface.co/api/datasets/${repo}`, {
-    headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000)
-  })
-} catch {
-  console.error('Connexion à Hugging Face impossible : vérifie le réseau.')
-  process.exit(1)
+  const envFile = parseEnv(readFileSync('.env', 'utf8'))
+  for (const [key, value] of Object.entries(envFile)) process.env[key] ??= value.trim()
+} catch (error) {
+  if (error.code !== 'ENOENT') {
+    console.error('Le fichier dataset-viewer/.env est invalide.')
+    process.exit(1)
+  }
 }
-if (!response.ok) {
-  console.error(`Accès au dataset Hugging Face refusé ou indisponible (HTTP ${response.status}).`)
-  process.exit(1)
-}
-console.log('Synchronisation de l’index et des métadonnées Hugging Face…')
-const sync = spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['scripts/download_dataset.py', '--metadata-only'], { stdio: 'inherit', env: process.env })
+
+console.log('Synchronisation de l’index Atlas via SSH…')
+const python = process.platform === 'win32' ? 'py' : 'python3'
+const prefix = process.platform === 'win32' ? ['-3'] : []
+const sync = spawnSync(python, [...prefix, 'scripts/sync_atlas_dataset.py'], { stdio: 'inherit', env: process.env })
 if (sync.status !== 0) {
-  console.error('Échec de la synchronisation du dataset. Le viewer ne sera pas lancé.')
+  console.error('Échec de la synchronisation Atlas. Vérifie que le dépôt est accessible en SSH et que Git LFS est installé.')
   process.exit(sync.status || 1)
 }
+if (process.argv[2] === 'sync') process.exit(0)
 const mode = process.argv[2] === 'preview' ? 'preview' : 'dev'
 const child = spawn('node', ['node_modules/nuxt/bin/nuxt.mjs', mode, ...process.argv.slice(3)], { stdio: 'inherit', env: process.env })
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal))

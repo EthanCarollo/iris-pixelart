@@ -9,4 +9,4 @@ Le fichier `training.csv` est un manifeste séparé pour tes propres annotations
 
 Place les images dans un sous-dossier `images/`, puis ouvre `training.csv` dans le Dataset Viewer pour parcourir les annotations.
 
-La copie privée Hugging Face est téléchargée séparément dans `pixelart-dataset/` par l'application. Ce dossier est ignoré par Git afin que le contenu du dataset ne soit pas poussé dans le dépôt du projet.
+Le viewer indexe le dépôt Atlas en SSH et sert les images depuis Git LFS à la demande. L’index local est écrit dans `atlas/`, ignoré par Git ; le corpus n’est pas copié dans le dépôt du projet.

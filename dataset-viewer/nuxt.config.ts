@@ -6,7 +6,7 @@ export default defineNuxtConfig({
     head: {
       title: 'Dataset Viewer · Iris Pixelart',
       meta: [
-        { name: 'description', content: 'Visualiseur local et Hugging Face pour le dataset pixel art.' },
+        { name: 'description', content: 'Visualiseur du dataset pixel art Atlas.' },
         { name: 'theme-color', content: '#f5f5f2' }
       ]
     }

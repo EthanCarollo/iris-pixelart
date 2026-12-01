@@ -1,5 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { atlasDatasetRoot } from '../../utils/atlas'
 
 type LocalImage = { path: string; caption: string; folder: string; name: string }
 type Annotation = { labels?: Record<string, unknown> }
@@ -13,9 +15,14 @@ type DatasetStats = {
   annotationGroups: TagGroup[]
 }
 
-const datasetRoot = resolve(process.cwd(), 'datasets', 'pixelart-dataset')
-const indexPath = resolve(datasetRoot, 'viewer-index.json')
-const annotationPath = resolve(datasetRoot, '.gitrepo', 'annotations', 'qwen3vl_fp8_annotations_2000.jsonl')
+const indexCandidates = [
+  resolve(process.cwd(), 'datasets/atlas/viewer-index.json'),
+  resolve(process.cwd(), 'data/atlas_viewer_index.json')
+]
+const annotationCandidates = [
+  resolve(atlasDatasetRoot(), 'annotations/qwen3vl_fp8_annotations_2000.jsonl'),
+  resolve(process.cwd(), 'data/qwen_annotations.jsonl')
+]
 let statsPromise: Promise<DatasetStats> | null = null
 let cachedVersion = ''
 const valueLabels: Record<string, string> = {
@@ -161,6 +168,8 @@ function getStats(images: LocalImage[], annotations: Annotation[]): DatasetStats
 
 export default defineEventHandler(async () => {
   try {
+    const indexPath = indexCandidates.find(existsSync) || indexCandidates[0]!
+    const annotationPath = annotationCandidates.find(existsSync) || annotationCandidates[0]!
     const [indexInfo, annotationInfo] = await Promise.all([
       stat(indexPath),
       stat(annotationPath).catch(() => null)

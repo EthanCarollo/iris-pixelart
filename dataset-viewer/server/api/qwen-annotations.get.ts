@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { atlasDatasetRoot } from '../utils/atlas'
 
 type Annotation = {
   asset_id?: string
@@ -14,13 +15,12 @@ type Annotation = {
   [key: string]: unknown
 }
 
-const repoId = 'ethanzxv/pixelart-dataset'
-const defaultRemoteFile = 'annotations/dataset_lab_sync/20261112T093240Z/annotations_v3_4_color_partial.jsonl'
 const candidatePaths = [
   process.env.QWEN_ANNOTATIONS_PATH,
   resolve(process.cwd(), '../notebook/dataset/taxonomy/taxonomy_work/annotations_v3_4_exact_palette.jsonl'),
   resolve(process.cwd(), '../notebook/dataset/taxonomy/taxonomy_work/annotations_v3_4_full_color.jsonl'),
   resolve(process.cwd(), 'notebook/dataset/taxonomy/taxonomy_work/annotations_v3_4_full_color.jsonl'),
+  resolve(atlasDatasetRoot(), 'annotations/taxonomy_runs/20261110T125325Z/annotations_v3_4_color_partial.jsonl'),
   resolve(process.cwd(), 'data/qwen_annotations.jsonl')
 ].filter((value): value is string => Boolean(value))
 
@@ -28,7 +28,6 @@ let cachedRows: Annotation[] = []
 let cachedPath = ''
 let cachedMtime = 0
 let cachedSize = 0
-let remoteLoad: Promise<Annotation[]> | null = null
 
 async function parseJsonl(content: string): Promise<Annotation[]> {
   const rows: Annotation[] = []
@@ -44,7 +43,6 @@ async function parseJsonl(content: string): Promise<Annotation[]> {
 }
 
 async function loadRows(): Promise<Annotation[]> {
-  if (cachedPath === 'remote' && cachedRows.length) return cachedRows
   for (const filePath of candidatePaths) {
     try {
       const info = await stat(filePath)
@@ -62,24 +60,7 @@ async function loadRows(): Promise<Annotation[]> {
     }
   }
 
-  if (!remoteLoad) {
-    remoteLoad = (async () => {
-      const file = process.env.QWEN_ANNOTATIONS_HF_FILE || defaultRemoteFile
-      const token = process.env.HF_TOKEN || process.env.HUGGINGFACE_HUB_TOKEN || process.env.HF_ACCESS_TOKEN
-      const url = `https://huggingface.co/datasets/${repoId}/resolve/main/${file.split('/').map(encodeURIComponent).join('/')}`
-      const response = await fetch(url, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        redirect: 'follow'
-      })
-      if (!response.ok) throw createError({ statusCode: response.status === 401 || response.status === 403 ? 503 : 502, statusMessage: 'Impossible de lire les annotations Qwen3.8 sur Hugging Face.' })
-      const rows = await parseJsonl(await response.text())
-      if (!rows.length) throw createError({ statusCode: 404, statusMessage: 'Le snapshot distant ne contient aucune annotation Qwen3.8 Gyro-S.' })
-      return rows
-    })().finally(() => { remoteLoad = null })
-  }
-  cachedRows = await remoteLoad
-  cachedPath = 'remote'
-  return cachedRows
+  throw createError({ statusCode: 503, statusMessage: 'Annotations Qwen3.8 introuvables dans le clone Atlas ou le paquet du viewer.' })
 }
 
 export default defineEventHandler(async (event) => {
@@ -88,7 +69,7 @@ export default defineEventHandler(async (event) => {
     rows = await loadRows()
   } catch (error) {
     if (isHttpError(error)) throw error
-    throw createError({ statusCode: 503, statusMessage: 'Annotations Qwen3.8 indisponibles. Vérifie le fichier local ou la configuration HF_TOKEN.' })
+    throw createError({ statusCode: 503, statusMessage: 'Annotations Qwen3.8 indisponibles. Vérifie le clone Atlas ou le fichier local.' })
   }
 
   const query = getQuery(event)
@@ -123,7 +104,7 @@ export default defineEventHandler(async (event) => {
     filtered: matches.length,
     offset,
     limit,
-    source: cachedPath === 'remote' ? 'huggingface' : 'local',
+    source: 'atlas',
     facets,
     rows: matches.slice(offset, offset + limit).map((row) => ({
       ...row,

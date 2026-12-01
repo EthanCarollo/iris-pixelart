@@ -46,7 +46,27 @@ def json_file(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def prepare(work, atlas_path, limit, max_side):
+def pixel_digest(canvas):
+    return hashlib.sha256(f"{canvas.size}:".encode() + canvas.tobytes()).digest()
+
+
+def source_collection(path):
+    parts = path.split("/")
+    return "/".join(parts[1:3]) if parts[1] == "external" else parts[1]
+
+
+def describe_pairs(pairs):
+    return {
+        "pairs": pairs,
+        "asset_families": dict(Counter(row["asset_family"] for row in pairs)),
+        "collections": dict(Counter(source_collection(row["source"]) for row in pairs)),
+        "canvas_sizes": dict(Counter("x".join(map(str, row["canvas_size"])) for row in pairs)),
+        "review_status_counts": dict(Counter(row.get("review_status") or "unknown" for row in pairs)),
+        "rights_status_counts": dict(Counter(row.get("rights_status") or "unknown" for row in pairs)),
+    }
+
+
+def prepare(work, atlas_path, limit, max_side, *, curated=False):
     from atlas_dataset import AtlasDataset
     from lfm3_training import load_annotations, training_caption
 
@@ -82,10 +102,10 @@ def prepare(work, atlas_path, limit, max_side):
         labels = row["labels"]
         width, height = row["annotated_size"]
         caption = row["caption_candidate"] or ""
-        if not source.startswith("data/") or NON_PIXEL_ASSETS.search(caption):
+        if (not source.startswith("data/") or NON_PIXEL_ASSETS.search(caption)
+                or (curated and SCREEN_CAPTION.search(caption))):
             continue
-        parts = source.split("/")
-        collection = "/".join(parts[1:3]) if parts[1] == "external" else parts[1]
+        collection = source_collection(source)
         if collection in EXCLUDED_COLLECTIONS or re.search(r"(?:^|[-_/])mask(?:[-_.\/]|$)", source, re.I):
             continue
         asset = labels.get("asset_type")
@@ -110,71 +130,95 @@ def prepare(work, atlas_path, limit, max_side):
         strata[family, size_band].append((row, collection))
     candidate_count = sum(map(len, strata.values()))
 
-    collection_cap = max(1, limit // 4)
-    selected = []
+    collection_cap = max(1, limit // (6 if curated else 4))
     active = deque(sorted(strata))
-    while active and len(selected) < limit:
-        key = active.popleft()
-        candidates = strata[key]
-        while candidates:
-            row, collection = candidates.popleft()
-            digest = row.get("source_image_sha256")
-            if collections[collection] >= collection_cap or not digest or digest in hashes:
-                continue
-            hashes.add(digest)
-            collections[collection] += 1
-            selected.append((row, key[0]))
-            break
-        if candidates:
-            active.append(key)
-
-    # Hydrate only the balanced, eligible subset rather than the full Atlas LFS tree.
-    hydrated = atlas.hydrate((row["source"]["dataset_path"] for row, _ in selected), allow_missing=True)
-    hashes.clear()
-    collections.clear()
+    tried = set()
     manifest = []
-    for row, family in selected:
-        source = row["source"]["dataset_path"]
-        labels = row["labels"]
-        caption = row["caption_candidate"] or ""
-        path = hydrated.get(source)
-        if path is None:
-            continue
-        digest = row["source_image_sha256"]
-        with path.open("rb") as stream:
-            if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+    pixel_hashes = set()
+
+    def select_batch(count):
+        selected = []
+        while active and len(selected) < count:
+            key = active.popleft()
+            candidates = strata[key]
+            while candidates:
+                row, collection = candidates.popleft()
+                digest = row.get("source_image_sha256")
+                if collections[collection] >= collection_cap or not digest or digest in tried:
+                    continue
+                tried.add(digest)
+                collections[collection] += 1
+                selected.append((row, key[0], collection))
+                break
+            if candidates:
+                active.append(key)
+
+        return selected
+
+    print(f"{candidate_count:,} candidates from Atlas {atlas.revision[:12]}", flush=True)
+    while active and len(manifest) < limit:
+        remaining = limit - len(manifest)
+        selected = select_batch(min(4096, remaining) if curated else remaining)
+        names = [row["source"]["dataset_path"] for row, _, _ in selected]
+        hydrated = atlas.hydrate(names, allow_missing=True, checkout_filter=curated)
+        for row, family, collection in selected:
+            source = row["source"]["dataset_path"]
+            labels = row["labels"]
+            caption = row["caption_candidate"] or ""
+            path = hydrated.get(source)
+            if path is None:
+                collections[collection] -= 1
                 continue
-            stream.seek(0)
-            if digest in hashes or hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                continue
-        with Image.open(path) as original:
-            if max(original.size) > max_side:
-                continue
-            sprite = original.convert("RGBA")
-        canvas_size = tuple(((size + 15) // 16) * 16 for size in sprite.size)
-        has_alpha = sprite.getchannel("A").getextrema()[0] < 255
-        corners = [sprite.getpixel((x, y)) for x in (0, sprite.width - 1)
-                   for y in (0, sprite.height - 1)]
-        matte = corners[0] if not has_alpha and len(set(corners)) == 1 else "white"
-        canvas = Image.new("RGBA", canvas_size, matte)
-        canvas.alpha_composite(sprite, ((canvas.width - sprite.width) // 2, (canvas.height - sprite.height) // 2))
-        name = pairs / digest
-        canvas.convert("RGB").save(name.with_suffix(".png"))
-        text = training_caption(caption, labels, canvas_size, mode="caption_only",
-                                composited_alpha=has_alpha)
-        name.with_suffix(".txt").write_text(text, encoding="utf-8")
-        hashes.add(digest)
-        parts = source.split("/")
-        collection = "/".join(parts[1:3]) if parts[1] == "external" else parts[1]
-        collections[collection] += 1
-        manifest.append({"asset_id": row["asset_id"], "source": source, "image_sha256": digest,
-                         "checkpoint": row["annotation_checkpoint"], "caption": text, "asset_family": family,
-                         "annotated_size": row["annotated_size"], "canvas_size": list(canvas_size),
-                         "review_status": row.get("review_status"),
-                         "rights_status": row.get("rights_status"),
-                         "labels": row["labels"]})
+            digest = row["source_image_sha256"]
+            with path.open("rb") as stream:
+                if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+                    collections[collection] -= 1
+                    continue
+                stream.seek(0)
+                if digest in hashes or hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                    collections[collection] -= 1
+                    continue
+            with Image.open(path) as original:
+                if max(original.size) > max_side:
+                    collections[collection] -= 1
+                    continue
+                sprite = original.convert("RGBA")
+            canvas_size = tuple(((size + 15) // 16) * 16 for size in sprite.size)
+            has_alpha = sprite.getchannel("A").getextrema()[0] < 255
+            corners = [sprite.getpixel((x, y)) for x in (0, sprite.width - 1)
+                       for y in (0, sprite.height - 1)]
+            matte = corners[0] if not has_alpha and len(set(corners)) == 1 else "white"
+            canvas = Image.new("RGBA", canvas_size, matte)
+            canvas.alpha_composite(sprite, ((canvas.width - sprite.width) // 2, (canvas.height - sprite.height) // 2))
+            canvas = canvas.convert("RGB")
+            if curated:
+                if all(low == high for low, high in canvas.getextrema()):
+                    collections[collection] -= 1
+                    continue
+                pixel_hash = pixel_digest(canvas)
+                if pixel_hash in pixel_hashes:
+                    collections[collection] -= 1
+                    continue
+                pixel_hashes.add(pixel_hash)
+            name = pairs / digest
+            canvas.save(name.with_suffix(".png"))
+            text = training_caption(caption, labels, canvas_size, mode="caption_only",
+                                    composited_alpha=has_alpha)
+            name.with_suffix(".txt").write_text(text, encoding="utf-8")
+            hashes.add(digest)
+            manifest.append({"asset_id": row["asset_id"], "source": source, "image_sha256": digest,
+                             "checkpoint": row["annotation_checkpoint"], "caption": text, "asset_family": family,
+                             "annotated_size": row["annotated_size"], "canvas_size": list(canvas_size),
+                             "review_status": row.get("review_status"),
+                             "rights_status": row.get("rights_status"),
+                             "labels": row["labels"]})
+        print(f"{len(manifest):,}/{limit:,} sprites prepared", flush=True)
+        if not curated:
+            break
     if len(manifest) < 32:
         raise RuntimeError(f"Only {len(manifest)} eligible images in the Atlas cache. Hydrate more sprites first.")
+    if len(manifest) < limit and curated:
+        print(f"Atlas quality filters retained {len(manifest):,} of {limit:,} requested sprites.", flush=True)
     atlas._check_revision()
     rights = Counter(row.get("rights_status") or "unknown" for row in manifest)
     reviews = Counter(row.get("review_status") or "unknown" for row in manifest)
@@ -183,15 +227,16 @@ def prepare(work, atlas_path, limit, max_side):
                                      "candidate_count": candidate_count, "collection_cap": collection_cap,
                                      "excluded_collections": sorted(EXCLUDED_COLLECTIONS),
                                      "max_side": max_side, "seed": 42, "review_status_counts": dict(reviews),
+                                     "target_images": limit, "curated": curated,
                                      "rights_status_counts": dict(rights),
-                                     "collections": dict(collections), "canvas_sizes": dict(canvas_sizes),
+                                     "collections": dict(+collections), "canvas_sizes": dict(canvas_sizes),
                                      "asset_families": dict(Counter(row["asset_family"] for row in manifest)),
                                      "pairs": manifest})
     print(f"{len(manifest)} Atlas sprites prepared · {dict(collections)} · rights {dict(rights)}", flush=True)
 
 
-def supplement_assets(work, source_work, atlas_path):
-    """Add named game asset packs from the same Atlas tree, keeping the step count fixed."""
+def supplement_assets(work, source_work, atlas_path, *, curated=False):
+    """Add named game asset packs from the same Atlas tree."""
     from atlas_dataset import AtlasDataset
 
     meta = json.loads((source_work / "dataset.json").read_text())
@@ -214,14 +259,31 @@ def supplement_assets(work, source_work, atlas_path):
         ("data/ninja_adventure/content/particle", "effect", 5,
          "Pixel art environmental particle sprite."),
     ]
+    if curated:
+        packs.extend([
+            ("data/kenney/cursor-pixel-pack/Tiles", "interface", 180,
+             "Pixel art cursor icon on a plain white background."),
+            ("data/kenney/tiny-town/Tiles", "tile", 132,
+             "Small top-down pixel art town tile."),
+            ("data/kenney/tiny-dungeon/Tiles", "tile", 132,
+             "Small top-down pixel art dungeon tile."),
+            ("data/kenney/desert-shooter-pack/PNG/Tiles/Tiles", "tile", 226,
+             "Top-down pixel art desert terrain tile."),
+        ])
     rng = random.Random(42)
     seen = {row["image_sha256"] for row in meta["pairs"]}
+    seen_pixels = set()
+    if curated:
+        for digest in seen:
+            with Image.open(source_work / "train" / f"{digest}.png") as image:
+                seen_pixels.add(pixel_digest(image.convert("RGB")))
     supplemental = []
     for directory, family, limit, caption in packs:
         candidates = [name for name in atlas.paths(directory) if name.endswith(".png")]
         candidates.sort()
         rng.shuffle(candidates)
-        for name, path in atlas.hydrate(candidates[:limit * 2], allow_missing=True).items():
+        for name, path in atlas.hydrate(candidates[:limit * 2], allow_missing=True,
+                                       checkout_filter=curated).items():
             if sum(row["pack"] == directory for row in supplemental) >= limit:
                 break
             with path.open("rb") as stream:
@@ -237,16 +299,22 @@ def supplement_assets(work, source_work, atlas_path):
                 continue
             canvas = Image.new("RGBA", size, "white")
             canvas.alpha_composite(sprite, ((size[0] - sprite.width) // 2, (size[1] - sprite.height) // 2))
-            if canvas.convert("RGB").getextrema() == ((255, 255),) * 3:
+            canvas = canvas.convert("RGB")
+            if canvas.getextrema() == ((255, 255),) * 3:
                 continue
+            if curated:
+                pixel_hash = pixel_digest(canvas)
+                if all(low == high for low, high in canvas.getextrema()) or pixel_hash in seen_pixels:
+                    continue
+                seen_pixels.add(pixel_hash)
             text = caption
-            if directory.endswith("Tiles") and family == "tile":
+            if "pixel-platformer-blocks" in directory and family == "tile":
                 material = Path(name).parent.name.lower()
                 text = f"Pixel art {material} terrain block tile."
             if "/particle/" in name:
                 material = path.stem.removeprefix("particle_").replace("_", " ")
                 text = f"Pixel art {material} particle sprite."
-            canvas.convert("RGB").save(train / f"{digest}.png")
+            canvas.save(train / f"{digest}.png")
             (train / f"{digest}.txt").write_text(text, encoding="utf-8")
             seen.add(digest)
             supplemental.append({
@@ -256,7 +324,8 @@ def supplement_assets(work, source_work, atlas_path):
                 "review_status": "atlas_pack_selection", "rights_status": "unknown",
                 "labels": {"render_family": "pixel_art"},
             })
-    keep = len(meta["pairs"]) - len(supplemental)
+    target = meta.get("target_images", len(meta["pairs"])) if curated else len(meta["pairs"])
+    keep = min(len(meta["pairs"]), target - len(supplemental))
     if keep < 32:
         raise ValueError("Le corpus LFM3 doit fournir au moins 32 images.")
     retained = [row for row in meta["pairs"] if not SCREEN_CAPTION.search(row["caption"])][:keep]
@@ -268,22 +337,53 @@ def supplement_assets(work, source_work, atlas_path):
             filename = f'{row["image_sha256"]}.{extension}'
             shutil.copyfile(source_work / "train" / filename, train / filename)
     pairs = retained + supplemental
-    meta.update(
-        pairs=pairs,
-        supplemental_assets=len(supplemental),
-        asset_families=dict(Counter(row["asset_family"] for row in pairs)),
-        canvas_sizes=dict(Counter("x".join(map(str, row["canvas_size"])) for row in pairs)),
-        review_status_counts=dict(Counter(row["review_status"] or "unknown" for row in pairs)),
-        rights_status_counts=dict(Counter(row["rights_status"] or "unknown" for row in pairs)),
-        collections=dict(Counter(
-            "/".join(row["source"].split("/")[1:3])
-            if row["source"].startswith("data/external/") else row["source"].split("/")[1]
-            for row in pairs
-        )),
-    )
+    meta.update(describe_pairs(pairs), supplemental_assets=len(supplemental))
     atlas._check_revision()
     json_file(work / "dataset.json", meta)
     print(f"{len(pairs)} images dont {len(supplemental)} compléments Atlas · {meta['asset_families']}", flush=True)
+
+
+def prepare_pilot(work, source_work, limit):
+    """Make an equal-step pilot from the prepared corpus, with a cap per series."""
+    meta = json.loads((source_work / "dataset.json").read_text(encoding="utf-8"))
+    rows = list(meta["pairs"])
+    random.Random(42).shuffle(rows)
+    buckets = defaultdict(deque)
+    for row in rows:
+        largest_side = max(row["canvas_size"])
+        band = next((bound for bound in (48, 96, 160, 256) if largest_side <= bound), largest_side)
+        buckets[row["asset_family"], band].append(row)
+
+    active = deque(sorted(buckets))
+    selected = []
+    counts = Counter()
+    cap = max(1, limit // 6)
+    while active and len(selected) < limit:
+        key = active.popleft()
+        queue = buckets[key]
+        while queue:
+            row = queue.popleft()
+            series = re.sub(r"_part\d+$", "", source_collection(row["source"]))
+            if counts[series] < cap:
+                counts[series] += 1
+                selected.append(row)
+                break
+        if queue:
+            active.append(key)
+
+    if len(selected) != limit:
+        raise ValueError(f"Sélection pilote insuffisante : {len(selected):,}/{limit:,} sprites.")
+    train = work / "train"
+    train.mkdir(parents=True)
+    for row in selected:
+        for extension in ("png", "txt"):
+            filename = f'{row["image_sha256"]}.{extension}'
+            shutil.copyfile(source_work / "train" / filename, train / filename)
+    meta.update(describe_pairs(selected), target_images=limit, series_cap=cap,
+                series_counts=dict(counts), source_images=len(rows),
+                supplemental_assets=sum("pack" in row for row in selected))
+    json_file(work / "dataset.json", meta)
+    print(f"{len(selected):,} sprites dans le pilote · {meta['asset_families']}", flush=True)
 
 
 def engine_interpreter():
@@ -313,10 +413,10 @@ def train(work, steps):
                      "max_step_saves_to_keep": 2, "push_to_hub": False},
             "datasets": [{"folder_path": str(work / "train"), "caption_ext": "txt", "resolution": [max_prepared_side],
                           "bucket_tolerance": 16, "square_crop": False, "random_crop": False,
-                          "cache_text_embeddings": True,
+                          "cache_text_embeddings": False,
                           "cache_latents_to_disk": False}],
             "train": {"batch_size": 1, "steps": steps, "gradient_checkpointing": True,
-                      "train_unet": True, "train_text_encoder": False, "cache_text_embeddings": True,
+                      "train_unet": True, "train_text_encoder": False, "cache_text_embeddings": False,
                       "noise_scheduler": "flowmatch", "timestep_type": "shift", "optimizer": "adamw8bit",
                       "lr": 5e-5, "dtype": "bf16", "disable_sampling": True, "seed": 42},
             "model": model,
@@ -423,13 +523,14 @@ def evaluate(work, lora, clip, seeds):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare", "supplement", "train", "evaluate", "score"])
+    parser.add_argument("mode", choices=["prepare", "supplement", "pilot", "train", "evaluate", "score"])
     parser.add_argument("work", type=Path)
     parser.add_argument("--atlas", type=Path, default=NOTEBOOKS / "dataset/atlas_work/sprite-pixelart-dataset")
     parser.add_argument("--clip", type=Path, default=DATA_HOME / "iris-pixelart/models/clip-vit-base-patch32")
     parser.add_argument("--steps", type=int, default=2000)
     parser.add_argument("--images", type=int, default=121434)
     parser.add_argument("--max-side", type=int, default=256)
+    parser.add_argument("--curated", action="store_true", help="Écarte les planches et écrans, les images uniformes et les doublons de pixels.")
     parser.add_argument("--seeds", nargs="+", type=int, default=[42, 123, 2024])
     parser.add_argument("--prompts-file", type=Path)
     parser.add_argument("--source-work", type=Path)
@@ -437,11 +538,15 @@ def main():
     work = args.work.resolve()
     if args.mode == "prepare":
         work.mkdir(parents=True, exist_ok=True)
-        prepare(work, args.atlas, args.images, args.max_side)
+        prepare(work, args.atlas, args.images, args.max_side, curated=args.curated)
     elif args.mode == "supplement":
         if args.source_work is None:
             parser.error("supplement requiert --source-work.")
-        supplement_assets(work, args.source_work.resolve(), args.atlas)
+        supplement_assets(work, args.source_work.resolve(), args.atlas, curated=args.curated)
+    elif args.mode == "pilot":
+        if args.source_work is None:
+            parser.error("pilot requiert --source-work.")
+        prepare_pilot(work, args.source_work.resolve(), args.images)
     elif args.mode == "train":
         print(train(work, args.steps))
     elif args.mode == "evaluate":

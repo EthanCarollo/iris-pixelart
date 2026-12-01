@@ -26,7 +26,7 @@ To enable Qwen, create its separate environment and install PyTorch appropriate 
 ```bash
 uv venv --python 3.12 test/.venv-qwen
 # Install CUDA-enabled PyTorch in test/.venv-qwen first.
-uv pip install --python test/.venv-qwen/bin/python 'git+https://github.com/huggingface/diffusers.git@08d5de30ed6ccde08f27ef2884e9c4c971cc3bbb' 'transformers>=5.17' accelerate peft safetensors pillow
+uv pip install --python test/.venv-qwen/bin/python 'git+https://github.com/huggingface/diffusers.git@08d5de30ed6ccde08f27ef2884e9c4c971cc3bbb' 'transformers>=5.17' accelerate peft safetensors pillow psutil
 ```
 
 Qwen's default is sequential CPU offloading, which reduces VRAM requirements but can be slow. It does not reduce the roughly 33 GB of BF16 weights that must be held in system memory or swap. Allow at least 36 GiB of available RAM plus swap for this configuration; the application checks this before loading and reports the available amount. In WSL, this depends on the WSL memory and swap limits, not just the physical RAM in Windows. To try with less memory at your own risk, set `QWEN_ALLOW_LOW_MEMORY=1`. Set `QWEN_OFFLOAD=model` for model-level offloading or `QWEN_OFFLOAD=none` to keep the pipeline on the GPU if it fits. A different Python interpreter may be selected with `QWEN_PYTHON`. On Windows without WSL, use the corresponding `.venv\Scripts\python.exe` paths; the existing Iris MCP / AI Toolkit setup must also work in that environment.
