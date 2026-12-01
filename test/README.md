@@ -51,7 +51,7 @@ Open <http://127.0.0.1:7860>. Generation happens locally, one request at a time.
 
 Choose **Avec le LoRA Pixel Art** or **Sans LoRA · modèle de base** in the LoRA menu. Iris is labeled Iris3B. Its transformer is quantized to QFloat8 for this local setup, while the text encoder runs in full BF16. Iris displays an RGB estimate from every denoising step while it generates; Qwen shows its final image when generation finishes. Small images are enlarged in the preview with sharp pixel edges; downloaded PNG files keep their generated dimensions.
 
-The **Exemples** tab shows saved Iris generations from `test/static/examples/`. Examples with known prompts can copy their settings back into the generation form.
+The **Exemples** tab compares saved Iris3B results from `test/static/examples/`: base and LoRA outputs for the same prompt and seed, with and without a limited palette.
 
 Iris uses the same environment variables as `software/iris_mcp.py`. Set `IRIS_LORA_PATH` to an existing local adapter to avoid downloading it; otherwise the adapter is fetched from `ethanzxv/Sharm-Iris-PixelArt-V1-20261130`. See [the MCP setup](../software/README.md) for the required Iris model, Qwen3-VL text encoder and AI Toolkit configuration.
 

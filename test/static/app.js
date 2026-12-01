@@ -62,20 +62,6 @@ function parsePalette(value) {
 
 model.addEventListener('change', updateModelHint);
 updateModelHint();
-document.querySelectorAll('.use-example').forEach(button => {
-  button.addEventListener('click', () => {
-    model.value = button.dataset.model;
-    loraMode.value = button.dataset.useLora === 'true' ? 'lora' : 'base';
-    form.elements.prompt.value = button.dataset.prompt;
-    form.elements.palette.value = button.dataset.palette || '';
-    for (const key of ['width', 'height', 'seed', 'steps', 'guidance']) {
-      form.elements[key].value = button.dataset[key];
-    }
-    updateModelHint();
-    activateTab('generate');
-    form.elements.prompt.focus();
-  });
-});
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 form.addEventListener('submit', async event => {

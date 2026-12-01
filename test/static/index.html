@@ -63,40 +63,47 @@
       </div>
     </section>
     <section id="examples-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-examples" hidden>
-      <h2>Exemples pré-générés</h2>
-      <p>Parcourez des sorties Iris3B déjà enregistrées. Les images s’affichent sans relancer de génération.</p>
-      <div class="examples-grid">
-        <article class="example-card">
-          <img src="/static/examples/blue-knight.png" alt="Chevalier bleu en pixel art tenant un bouclier" width="96" height="96">
-          <div class="example-copy">
-            <h3>Chevalier bleu</h3>
-            <p>Iris3B · LoRA Pixel Art V1 · 96 × 96</p>
-            <button type="button" class="use-example" data-model="iris" data-use-lora="true" data-prompt="A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background." data-width="96" data-height="96" data-seed="42" data-steps="20" data-guidance="3">Reprendre ces réglages</button>
-          </div>
-        </article>
-        <article class="example-card">
-          <img src="/static/examples/green-sprite.png" alt="Personnage vert en pixel art" width="96" height="96">
-          <div class="example-copy">
-            <h3>Personnage vert</h3>
-            <p>Iris3B · LoRA Pixel Art V1 · 96 × 96</p>
-          </div>
-        </article>
-        <article class="example-card">
-          <img src="/static/examples/green-palette.png" alt="Sprite vert en pixel art avec une palette limitée" width="96" height="96">
-          <div class="example-copy">
-            <h3>Palette limitée</h3>
-            <p>Iris3B · LoRA Pixel Art V1 · palette personnalisée · 96 × 96</p>
-          </div>
-        </article>
-        <article class="example-card">
-          <img src="/static/examples/red-mushroom.png" alt="Champignon rouge en pixel art" width="64" height="64">
-          <div class="example-copy">
-            <h3>Champignon rouge</h3>
-            <p>Iris3B · LoRA Pixel Art V1 · palette 4 couleurs · 64 × 64</p>
-            <button type="button" class="use-example" data-model="iris" data-use-lora="true" data-prompt="A tiny pixel art red mushroom on white background" data-palette="#FFFFFF, #111111, #E03030, #E0C030" data-width="64" data-height="64" data-seed="23" data-steps="4" data-guidance="3">Reprendre ces réglages</button>
-          </div>
-        </article>
-      </div>
+      <h2>Base vs LoRA</h2>
+      <p>Ces résultats sont pré-générés. Chaque paire utilise le même prompt et les mêmes réglages ; seul le LoRA ou la palette change.</p>
+
+      <article class="comparison-set">
+        <h3>Sans palette</h3>
+        <p class="comparison-prompt">« A small red mushroom with four white spots and a cream stem, simple pixel art sprite, centered on a plain white background. »</p>
+        <p class="comparison-settings">96 × 96 · seed 42 · 20 steps · guidance 3</p>
+        <div class="comparison-results">
+          <figure class="comparison-card">
+            <figcaption><strong>Base</strong><span>Sans LoRA</span></figcaption>
+            <img src="/static/examples/base-no-palette.png" alt="Résultat du modèle Iris3B de base, sans LoRA ni palette" width="96" height="96">
+          </figure>
+          <figure class="comparison-card">
+            <figcaption><strong>LoRA Pixel Art V1</strong><span>Avec LoRA</span></figcaption>
+            <img src="/static/examples/lora-no-palette.png" alt="Résultat Iris3B avec le LoRA Pixel Art V1, sans palette" width="96" height="96">
+          </figure>
+        </div>
+      </article>
+
+      <article class="comparison-set">
+        <h3>Avec palette limitée</h3>
+        <p class="comparison-prompt">« A small red mushroom with four white spots and a cream stem, simple pixel art sprite, centered on a plain white background. »</p>
+        <p class="comparison-settings">96 × 96 · seed 42 · 20 steps · guidance 3</p>
+        <div class="palette-swatches" aria-label="Palette utilisée">
+          <span style="--swatch:#FFFFFF">#FFFFFF</span>
+          <span style="--swatch:#1B1B1B">#1B1B1B</span>
+          <span style="--swatch:#D9382E">#D9382E</span>
+          <span style="--swatch:#F3D46B">#F3D46B</span>
+        </div>
+        <div class="comparison-results">
+          <figure class="comparison-card">
+            <figcaption><strong>Base</strong><span>Sans LoRA</span></figcaption>
+            <img src="/static/examples/base-limited-palette.png" alt="Résultat du modèle Iris3B de base avec palette limitée à quatre couleurs" width="96" height="96">
+          </figure>
+          <figure class="comparison-card">
+            <figcaption><strong>LoRA Pixel Art V1</strong><span>Avec LoRA</span></figcaption>
+            <img src="/static/examples/lora-limited-palette.png" alt="Résultat Iris3B avec le LoRA Pixel Art V1 et palette limitée à quatre couleurs" width="96" height="96">
+          </figure>
+        </div>
+        <p class="comparison-note">La palette limite les couleurs de sortie, mais elle ne remplace pas l’apprentissage du style pixel art apporté par le LoRA.</p>
+      </article>
     </section>
   </main>
   <script src="/static/app.js"></script>
