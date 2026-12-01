@@ -104,6 +104,86 @@
         </div>
         <p class="comparison-note">La palette limite les couleurs de sortie, mais elle ne remplace pas l’apprentissage du style pixel art apporté par le LoRA.</p>
       </article>
+
+      <article class="comparison-set">
+        <h3>Chevalier bleu · sans palette</h3>
+        <p class="comparison-prompt">« A small blue pixel art knight holding a wooden shield, facing forward, full body, centered on a plain white background. »</p>
+        <p class="comparison-settings">96 × 96 · seed 42 · 20 steps · guidance 3</p>
+        <div class="comparison-results">
+          <figure class="comparison-card">
+            <figcaption><strong>Base</strong><span>Sans LoRA</span></figcaption>
+            <img src="/static/examples/knight-base-no-palette.png" alt="Chevalier bleu généré par Iris3B sans LoRA ni palette" width="96" height="96">
+          </figure>
+          <figure class="comparison-card">
+            <figcaption><strong>LoRA Pixel Art V1</strong><span>Avec LoRA</span></figcaption>
+            <img src="/static/examples/knight-lora-no-palette.png" alt="Chevalier bleu généré par Iris3B avec le LoRA Pixel Art V1 sans palette" width="96" height="96">
+          </figure>
+        </div>
+      </article>
+
+      <article class="comparison-set">
+        <h3>Chevalier bleu · palette limitée</h3>
+        <p class="comparison-prompt">« A small blue pixel art knight holding a wooden shield, facing forward, full body, centered on a plain white background. »</p>
+        <p class="comparison-settings">96 × 96 · seed 42 · 20 steps · guidance 3</p>
+        <div class="palette-swatches" aria-label="Palette utilisée">
+          <span style="--swatch:#FFFFFF">#FFFFFF</span>
+          <span style="--swatch:#142536">#142536</span>
+          <span style="--swatch:#2E67A3">#2E67A3</span>
+          <span style="--swatch:#C38A4F">#C38A4F</span>
+          <span style="--swatch:#F1D074">#F1D074</span>
+        </div>
+        <div class="comparison-results">
+          <figure class="comparison-card">
+            <figcaption><strong>Base</strong><span>Sans LoRA</span></figcaption>
+            <img src="/static/examples/knight-base-palette.png" alt="Chevalier bleu généré par Iris3B sans LoRA avec une palette limitée à cinq couleurs" width="96" height="96">
+          </figure>
+          <figure class="comparison-card">
+            <figcaption><strong>LoRA Pixel Art V1</strong><span>Avec LoRA</span></figcaption>
+            <img src="/static/examples/knight-lora-palette.png" alt="Chevalier bleu généré par Iris3B avec le LoRA Pixel Art V1 et une palette limitée à cinq couleurs" width="96" height="96">
+          </figure>
+        </div>
+      </article>
+
+      <article class="comparison-set">
+        <h3>Mage grenouille · sans palette</h3>
+        <p class="comparison-prompt">« A small green frog wizard holding a wooden staff, full body pixel art sprite, centered on a plain white background. »</p>
+        <p class="comparison-settings">96 × 96 · seed 42 · 20 steps · guidance 3</p>
+        <div class="comparison-results">
+          <figure class="comparison-card">
+            <figcaption><strong>Base</strong><span>Sans LoRA</span></figcaption>
+            <img src="/static/examples/frog-base-no-palette.png" alt="Mage grenouille généré par Iris3B sans LoRA ni palette" width="96" height="96">
+          </figure>
+          <figure class="comparison-card">
+            <figcaption><strong>LoRA Pixel Art V1</strong><span>Avec LoRA</span></figcaption>
+            <img src="/static/examples/frog-lora-no-palette.png" alt="Mage grenouille généré par Iris3B avec le LoRA Pixel Art V1 sans palette" width="96" height="96">
+          </figure>
+        </div>
+      </article>
+
+      <article class="comparison-set">
+        <h3>Mage grenouille · palette limitée</h3>
+        <p class="comparison-prompt">« A small green frog wizard holding a wooden staff, full body pixel art sprite, centered on a plain white background. »</p>
+        <p class="comparison-settings">96 × 96 · seed 42 · 20 steps · guidance 3</p>
+        <div class="palette-swatches" aria-label="Palette utilisée">
+          <span style="--swatch:#FFFFFF">#FFFFFF</span>
+          <span style="--swatch:#17351D">#17351D</span>
+          <span style="--swatch:#4E9D50">#4E9D50</span>
+          <span style="--swatch:#A9D875">#A9D875</span>
+          <span style="--swatch:#7D4E2C">#7D4E2C</span>
+          <span style="--swatch:#E8CE72">#E8CE72</span>
+        </div>
+        <div class="comparison-results">
+          <figure class="comparison-card">
+            <figcaption><strong>Base</strong><span>Sans LoRA</span></figcaption>
+            <img src="/static/examples/frog-base-palette.png" alt="Mage grenouille généré par Iris3B sans LoRA avec une palette limitée à six couleurs" width="96" height="96">
+          </figure>
+          <figure class="comparison-card">
+            <figcaption><strong>LoRA Pixel Art V1</strong><span>Avec LoRA</span></figcaption>
+            <img src="/static/examples/frog-lora-palette.png" alt="Mage grenouille généré par Iris3B avec le LoRA Pixel Art V1 et une palette limitée à six couleurs" width="96" height="96">
+          </figure>
+        </div>
+        <p class="comparison-note">Comme pour les autres exemples, les deux résultats d’une paire partagent prompt, seed et réglages.</p>
+      </article>
     </section>
   </main>
   <script src="/static/app.js"></script>
