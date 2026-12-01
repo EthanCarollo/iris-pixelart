@@ -1,0 +1,99 @@
+"""Local-only web UI for the Iris and Qwen pixel-art adapters."""
+import json
+import os
+import subprocess
+import sys
+import threading
+import uuid
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, model_validator
+
+HERE = Path(__file__).resolve().parent
+OUTPUT = HERE / 'outputs'
+OUTPUT.mkdir(exist_ok=True)
+app = FastAPI(title='Sharm Pixel Art Lab')
+app.mount('/static', StaticFiles(directory=HERE / 'static'), name='static')
+lock = threading.Lock()
+jobs = {}
+
+class Request(BaseModel):
+    model: str
+    prompt: str = Field(min_length=1, max_length=3000)
+    negative_prompt: str = Field(default='', max_length=3000)
+    width: int = Field(default=96, ge=32, le=512)
+    height: int = Field(default=96, ge=32, le=512)
+    seed: int = Field(default=42, ge=0, le=2147483647)
+    steps: int = Field(default=20, ge=1, le=100)
+    guidance: float = Field(default=3.0, ge=0, le=12)
+
+    @model_validator(mode='after')
+    def validate_request(self):
+        if self.model not in ('iris', 'qwen'):
+            raise ValueError('Choose Iris or Qwen.')
+        if not self.prompt.strip():
+            raise ValueError('Enter a prompt.')
+        multiple = 32 if self.model == 'qwen' else 16
+        if self.width % multiple or self.height % multiple:
+            raise ValueError(f'Width and height must be multiples of {multiple} for this model.')
+        return self
+
+@app.get('/')
+def index():
+    return FileResponse(HERE / 'static/index.html')
+
+@app.get('/api/jobs/{job_id}')
+def get_job(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(404, 'Job not found.')
+    return jobs[job_id]
+
+@app.get('/api/images/{job_id}')
+def get_image(job_id: str):
+    if job_id not in jobs or jobs[job_id]['status'] != 'done':
+        raise HTTPException(404, 'Image not found.')
+    return FileResponse(OUTPUT / f'{job_id}.png', media_type='image/png')
+
+def execute(job_id: str, request: Request):
+    try:
+        jobs[job_id] = {'status':'running', 'message':'Loading the model and generating the sprite. The first run may download weights.'}
+        with TemporaryDirectory(prefix='sharm-test-') as tmp:
+            spec = Path(tmp) / 'request.json'
+            spec.write_text(request.model_dump_json(), encoding='utf8')
+            if request.model == 'qwen':
+                default_python = HERE / '.venv-qwen' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+                python = os.environ.get('QWEN_PYTHON', str(default_python))
+            else:
+                python = sys.executable
+            worker = HERE / ('qwen_worker.py' if request.model == 'qwen' else 'iris_worker.py')
+            if not Path(python).is_file():
+                raise RuntimeError(f'Python environment not found: {python}. Follow the setup instructions in test/README.md.')
+            result = subprocess.run([python, str(worker), str(spec), str(OUTPUT / f'{job_id}.png')],
+                                    capture_output=True, text=True, timeout=3600, env=os.environ.copy())
+            if result.returncode:
+                raise RuntimeError((result.stderr or result.stdout)[-3500:])
+            image = OUTPUT / f'{job_id}.png'
+            if not image.is_file() or image.stat().st_size == 0:
+                raise RuntimeError('Generation completed without an output image.')
+        jobs[job_id] = {'status':'done', 'image_url':f'/api/images/{job_id}', 'request':request.model_dump()}
+    except Exception as exc:
+        jobs[job_id] = {'status':'error','message':str(exc)}
+    finally:
+        lock.release()
+
+@app.post('/api/generate', status_code=202)
+def generate(request: Request):
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, 'A generation is already running. Please wait.')
+    job_id = uuid.uuid4().hex
+    jobs[job_id] = {'status':'queued'}
+    try:
+        threading.Thread(target=execute, args=(job_id, request), daemon=True).start()
+    except BaseException:
+        lock.release()
+        raise
+    return {'id':job_id}
