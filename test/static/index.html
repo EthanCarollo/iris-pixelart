@@ -1,11 +1,51 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sharm · Pixel Art Lab</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><main class="shell"><header><div class="brand"><span class="mark">✳</span> SHARM <span class="muted">/ PIXEL ART LAB</span></div><div class="badge"><span></span> LOCAL STUDIO</div></header>
-<section class="intro"><p class="eyebrow">YOUR SPRITE WORKBENCH</p><h1>De l’idée au <em>pixel.</em></h1><p>Teste Iris et Qwen avec tes propres prompts, directement sur ta machine.</p></section>
-<section class="workspace"><form id="form" class="panel controls"><div class="panel-title"><div><span class="number">01 / CONFIGURATION</span><h2>Créer un sprite</h2></div><span class="square">↗</span></div>
-<label for="model">Modèle</label><select id="model" name="model"><option value="iris">Iris · Pixel Art V2</option><option value="qwen">Qwen Image 2.1 · Pixel Art V2</option></select><p class="hint" id="model-hint">Iris génère directement en espace RGB.</p>
-<label for="prompt">Prompt</label><textarea id="prompt" name="prompt" required maxlength="3000" rows="4">A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background.</textarea>
-<label for="negative">Contre-prompt <span class="optional">OPTIONNEL</span></label><input id="negative" name="negative_prompt" placeholder="Ex. blurry, text, watermark" maxlength="3000">
-<div class="divider"></div><div class="fields"><div><label for="width">Largeur</label><input type="number" id="width" name="width" value="96" min="32" max="512" step="16"></div><div><label for="height">Hauteur</label><input type="number" id="height" name="height" value="96" min="32" max="512" step="16"></div><div><label for="seed">Seed</label><input type="number" id="seed" name="seed" value="42" min="0" max="2147483647"></div><div><label for="steps">Steps</label><input type="number" id="steps" name="steps" value="20" min="1" max="100"></div><div><label for="guidance">Guidance</label><input type="number" id="guidance" name="guidance" value="3" min="0" max="12" step="0.1"></div></div>
-<button id="submit" type="submit"><span>Générer le sprite</span><span>↗</span></button><p class="footnote">Les modèles sont chargés à la demande. Le premier lancement peut être long.</p></form>
-<div class="panel preview"><div class="panel-title"><div><span class="number">02 / RÉSULTAT</span><h2>Ta création</h2></div><span class="live">● <span id="state">PRÊT</span></span></div><div id="canvas" class="canvas"><div id="empty" class="empty"><div class="pixel-icon">✳</div><strong>Une idée en tête ?</strong><span>Ton sprite apparaîtra ici.</span></div><img id="image" alt="Sprite généré" hidden></div><div class="result-footer"><span id="details">PNG · aperçu pixel perfect</span><a id="download" hidden download="sharm-sprite.png">Télécharger ↓</a></div><p id="message" role="status" aria-live="polite"></p></div></section><footer>SHARM PIXEL ART LAB <span>MADE FOR CREATORS · LOCAL INFERENCE</span></footer></main><script src="/static/app.js"></script></body></html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test de génération pixel art</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <h1>Test de génération pixel art</h1>
+    <p>Générez une image en local avec Iris ou Qwen.</p>
+    <div class="workspace">
+      <form id="form">
+        <h2>Paramètres</h2>
+        <label for="model">Modèle</label>
+        <select id="model" name="model">
+          <option value="iris">Iris · Pixel Art V2</option>
+          <option value="qwen">Qwen Image 2.1 · Pixel Art V2</option>
+        </select>
+        <p id="model-hint">Iris génère directement en espace RGB.</p>
+        <label for="prompt">Prompt</label>
+        <textarea id="prompt" name="prompt" required maxlength="3000" rows="4">A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background.</textarea>
+        <label for="negative">Contre-prompt (facultatif)</label>
+        <input id="negative" name="negative_prompt" placeholder="Ex. blurry, text, watermark" maxlength="3000">
+        <div class="fields">
+          <div><label for="width">Largeur</label><input type="number" id="width" name="width" value="96" min="32" max="512" step="16"></div>
+          <div><label for="height">Hauteur</label><input type="number" id="height" name="height" value="96" min="32" max="512" step="16"></div>
+          <div><label for="seed">Seed</label><input type="number" id="seed" name="seed" value="42" min="0" max="2147483647"></div>
+          <div><label for="steps">Steps</label><input type="number" id="steps" name="steps" value="20" min="1" max="100"></div>
+          <div><label for="guidance">Guidance</label><input type="number" id="guidance" name="guidance" value="3" min="0" max="12" step="0.1"></div>
+        </div>
+        <button id="submit" type="submit">Générer</button>
+        <p>Le premier lancement peut être long : les modèles sont chargés à la demande.</p>
+      </form>
+      <section aria-labelledby="result-heading">
+        <h2 id="result-heading">Résultat</h2>
+        <p>État : <span id="state">PRÊT</span></p>
+        <div class="preview">
+          <p id="empty">L’image générée apparaîtra ici.</p>
+          <img id="image" alt="Sprite généré" hidden>
+        </div>
+        <p id="details">PNG · aperçu pixel perfect</p>
+        <a id="download" hidden download="sharm-sprite.png">Télécharger le PNG</a>
+        <p id="message" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
