@@ -88,6 +88,23 @@ def index():
 def get_status():
     return iris_service.get_status()
 
+@app.get('/api/preprompts')
+def get_preprompts():
+    manifest_path = HERE / 'preprompts' / 'manifest.json'
+    if not manifest_path.is_file():
+        return {'positive': [], 'negative': []}
+    manifest = json.loads(manifest_path.read_text(encoding='utf8'))
+    return {
+        'positive': [
+            {'id': item['id'], 'label': item['label'], 'prompt': item['prompt']}
+            for item in manifest if item.get('kind') == 'positive'
+        ],
+        'negative': [
+            {'id': item['id'], 'label': item['label'], 'prompt': item['prompt']}
+            for item in manifest if item.get('kind') == 'negative'
+        ],
+    }
+
 @app.get('/api/jobs/{job_id}')
 def get_job(job_id: str):
     if job_id not in jobs:
