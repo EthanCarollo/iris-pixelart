@@ -107,16 +107,17 @@ class IrisFP8Engine:
 
     def _apply_lora(self, use_lora: bool):
         assert self.holder is not None
+        specs = [{'path': self.lora_path, 'strength': 1.0}] if (use_lora and self.lora_path) else []
         wanted = LoRAStack(self.holder, 'hook')
-        if use_lora and self.lora_path:
-            wanted.loras = [InferenceLoRA(self.lora_path, 1.0)]
+        wanted.loras = [InferenceLoRA(s['path'], s['strength']) for s in specs]
         if self.lora_stack is not None and self.lora_stack.key() == wanted.key():
             return
         if self.lora_stack is not None:
-            self.lora_stack.detach()
+            self.lora_stack.remove()
             self.lora_stack = None
-        if wanted.loras:
-            wanted.attach()
+        if specs:
+            wanted.load(specs)
+            wanted.apply()
         self.lora_stack = wanted
 
     def _ensure_text_encoder(self):
