@@ -37,6 +37,24 @@
           </select>
         </div>
         <input id="negative" name="negative_prompt" placeholder="Ex. blurry, text, watermark" maxlength="3000">
+        <div class="label-row">
+          <label for="palette-preset">Palette de couleurs forcée</label>
+          <span class="badge">Appliquée aux pixels</span>
+        </div>
+        <select id="palette-preset">
+          <option value="">Aucune (couleurs libres)</option>
+          <option value="#0F380F, #306230, #8BAC0F, #9BBC0F">Game Boy (4 couleurs)</option>
+          <option value="#000000, #1D2B53, #7E2553, #008751, #AB5236, #5F574F, #C2C3C7, #FFF1E8, #FF004D, #FFA300, #FFEC27, #00E436, #29ADFF, #83769C, #FF77A8, #FFCCAA">PICO-8 (16 couleurs)</option>
+          <option value="#FFFFFF, #E4A672, #B86F50, #743F39, #3F2832, #9E2835, #E53B44, #FB922B, #FFE762, #63C64D, #327345, #193D3F, #4F6781, #AFBFD2, #2CE8F4, #0484D1">Endesga 16 (16 couleurs)</option>
+          <option value="#FFFFFF, #142536, #2E67A3, #C38A4F, #F1D074, #8B8E94">Chevalier · Médiéval (6 couleurs)</option>
+          <option value="#FFFFFF, #17351D, #4E9D50, #A9D875, #7D4E2C, #E8CE72">Forêt · Nature (6 couleurs)</option>
+          <option value="#FFFFFF, #1B1B1B, #6E1E1E, #D9382E, #F38B2B, #F3D46B">Feu · Donjon (6 couleurs)</option>
+          <option value="#0D0C1D, #1B1B3A, #FF2A85, #00F5D4, #FFE66D, #FFFFFF">Néon Cyber (6 couleurs)</option>
+          <option value="__custom__">Personnalisée (HEX)</option>
+        </select>
+        <input type="text" id="palette" name="palette" placeholder="#FFFFFF, #234F2D, #4F9B43, #F2DF87" autocomplete="off">
+        <div id="palette-swatches" class="palette-swatches" aria-label="Aperçu de la palette" hidden></div>
+        <p id="palette-hint" class="hint">Codes HEX séparés par des virgules. Les pixels générés sont forcés sur cette palette.</p>
         <div id="advanced-options" hidden>
           <div class="label-row">
             <label for="model">Modèle</label>
@@ -60,9 +78,6 @@
               <option value="base">Sans LoRA · modèle de base</option>
             </select>
           </div>
-          <label for="palette">Palette de couleurs (facultative)</label>
-          <input type="text" id="palette" name="palette" placeholder="#FFFFFF, #234F2D, #4F9B43, #F2DF87" autocomplete="off">
-          <p id="palette-hint" class="hint">Codes HEX séparés par des virgules. Iris limite les couleurs du PNG ; jusqu’à 16 couleurs sont aussi ajoutées au prompt.</p>
           <div class="fields">
             <div><label for="width">Largeur</label><input type="number" id="width" name="width" value="96" min="64" max="512" step="16"></div>
             <div><label for="height">Hauteur</label><input type="number" id="height" name="height" value="96" min="64" max="512" step="16"></div>

@@ -163,10 +163,12 @@ class IrisFP8Engine:
 
             self._apply_lora(use_lora=bool(request.get('use_lora', True)))
 
-            prompt_text = request['prompt'].strip()
+            raw_prompt = request['prompt'].strip()
             palette = request.get('palette')
-            if palette and len(palette) <= 16:
-                prompt_text += '\nUse this limited color palette: ' + ', '.join(palette) + '.'
+            if palette and len(palette) <= 16 and raw_prompt not in self.precomputed:
+                prompt_text = raw_prompt + '\nUse this limited color palette: ' + ', '.join(palette) + '.'
+            else:
+                prompt_text = raw_prompt
             neg_text = request.get('negative_prompt', '')
 
             needs_te = (prompt_text not in self.precomputed) or (neg_text not in self.precomputed)

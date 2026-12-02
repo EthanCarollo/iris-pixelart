@@ -90,6 +90,10 @@ label {
   color: #7a5800;
 }
 
+#palette {
+  margin-top: 0.45rem;
+}
+
 .inline-select {
   width: auto;
   max-width: 240px;

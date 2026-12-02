@@ -28,6 +28,9 @@ const prepromptBadge = document.querySelector('#preprompt-badge');
 const negPrepromptSelect = document.querySelector('#neg-preprompt-select');
 const promptInput = document.querySelector('#prompt');
 const negativeInput = document.querySelector('#negative');
+const palettePreset = document.querySelector('#palette-preset');
+const paletteInput = document.querySelector('#palette');
+const paletteSwatches = document.querySelector('#palette-swatches');
 
 let positivePreprompts = [];
 let negativePreprompts = [];
@@ -103,6 +106,42 @@ negPrepromptSelect.addEventListener('change', () => {
 promptInput.addEventListener('input', updatePrepromptBadge);
 negativeInput.addEventListener('input', updatePrepromptBadge);
 loadPreprompts();
+
+function updatePaletteUI() {
+  const raw = paletteInput.value.trim();
+  if (!raw) {
+    palettePreset.value = '';
+    paletteSwatches.innerHTML = '';
+    paletteSwatches.hidden = true;
+    return;
+  }
+  const match = [...palettePreset.options].find(opt => opt.value === raw);
+  palettePreset.value = match ? match.value : '__custom__';
+  try {
+    const colors = parsePalette(raw);
+    paletteSwatches.innerHTML = '';
+    for (const color of colors) {
+      const chip = document.createElement('span');
+      chip.style.setProperty('--swatch', color);
+      chip.textContent = color;
+      paletteSwatches.appendChild(chip);
+    }
+    paletteSwatches.hidden = colors.length === 0;
+  } catch {
+    paletteSwatches.innerHTML = '';
+    paletteSwatches.hidden = true;
+  }
+}
+
+palettePreset.addEventListener('change', () => {
+  if (palettePreset.value !== '__custom__') {
+    paletteInput.value = palettePreset.value;
+  }
+  updatePaletteUI();
+});
+
+paletteInput.addEventListener('input', updatePaletteUI);
+updatePaletteUI();
 
 function setInterfaceMode(mode) {
   const advanced = mode === 'advanced';
