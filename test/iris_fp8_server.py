@@ -28,10 +28,10 @@ sys.path.insert(0, str(TOOLKIT))
 from extensions_built_in.diffusion_models.iris3b.iris3b import Iris3BModel  # noqa: E402
 from extensions_built_in.diffusion_models.iris3b.src.pipeline import Iris3BPipeline  # noqa: E402
 from extensions_built_in.diffusion_models.iris3b.src.text_encoder import IrisPromptEncoder  # noqa: E402
-from extensions_built_in.inference_engine.lora import InferenceLoRA, LoRAStack  # noqa: E402
+from toolkit.inference_lora import InferenceLoRA, LoRAStack  # noqa: E402
 from toolkit.config_modules import ModelConfig  # noqa: E402
 from toolkit.data_transfer_object.data_loader import PromptEmbeds  # noqa: E402
-from toolkit.models.fake_vae import FakeVAE  # noqa: E402
+from toolkit.models.FakeVAE import FakeVAE  # noqa: E402
 
 
 def write_json(path: Path, value: dict):
