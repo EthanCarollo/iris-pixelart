@@ -144,7 +144,7 @@ function updateModelHint() {
   const compare = renderMode.value === 'compare';
   document.querySelector('#model-hint').textContent = qwen
     ? 'Qwen utilise un modèle de diffusion latent avec canal alpha.'
-    : 'Iris3B génère directement en espace RGB. Transformeur en QFloat8 ; encodeur texte en BF16 complet.';
+    : 'Iris3B génère directement en espace RGB en BF16 (avec déchargement partiel en RAM CPU).';
   document.querySelector('#precision-hint').hidden = qwen;
   loraMode.options[0].textContent = qwen
     ? 'Avec le LoRA Pixel Art V2'
@@ -187,14 +187,14 @@ async function pollStartupStatus() {
       const data = await response.json();
       if (button.disabled) return;
       if (data.status === 'loading') {
-        state.textContent = 'CHARGEMENT IRIS3B FP8…';
+        state.textContent = 'CHARGEMENT IRIS3B BF16…';
         msg.textContent = data.message || '';
         await sleep(1500);
         continue;
       }
       if (data.status === 'error') {
         state.textContent = 'ERREUR';
-        msg.textContent = data.message || 'Erreur lors du chargement d’Iris3B FP8.';
+        msg.textContent = data.message || 'Erreur lors du chargement d’Iris3B BF16.';
         return;
       }
       state.textContent = 'PRÊT';

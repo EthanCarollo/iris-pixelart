@@ -180,7 +180,11 @@ class IrisFP8Engine:
             cond_embeds = self._get_embeds(prompt_text)
             uncond_embeds = self._get_embeds(neg_text)
 
-            if self.holder.model.device == torch.device('cpu') and self.device != 'cpu':
+            if (
+                not self.holder.model_config.layer_offloading
+                and self.holder.model.device == torch.device('cpu')
+                and self.device != 'cpu'
+            ):
                 self.holder.model.to(self.holder.device_torch)
 
             total_steps = int(request['steps'])

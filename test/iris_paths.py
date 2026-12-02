@@ -67,7 +67,7 @@ def build_iris_model_config(staging: Path, use_lora: bool = True, require_text_e
         elif not any(path.is_file() for path in encoder.glob('*.safetensors')):
             raise FileNotFoundError(f'Local text encoder safetensors are missing: {encoder}')
 
-    offload = float(os.environ.get('IRIS_OFFLOAD', '0.0'))
+    offload = float(os.environ.get('IRIS_OFFLOAD', '0.25'))
     if not 0 <= offload <= 1:
         raise ValueError('IRIS_OFFLOAD must be between 0 and 1.')
 
@@ -76,8 +76,7 @@ def build_iris_model_config(staging: Path, use_lora: bool = True, require_text_e
         'name_or_path': str(iris),
         'te_name_or_path': str(encoder),
         'dtype': 'bf16',
-        'quantize': True,
-        'qtype': 'qfloat8',
+        'quantize': False,
         'te_dtype': 'bf16',
         'quantize_te': False,
         'low_vram': True,

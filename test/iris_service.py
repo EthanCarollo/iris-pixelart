@@ -39,7 +39,7 @@ class PersistentIrisService:
             if self._status in ('loading', 'ready') and self._process and self._process.poll() is None:
                 return
             self._status = 'loading'
-            self._message = 'Chargement d’Iris3B FP8 (sans text encoder)…'
+            self._message = 'Chargement d’Iris3B BF16 (sans text encoder)…'
             self._preload_thread = threading.Thread(target=self._preload_worker, daemon=True)
             self._preload_thread.start()
 
@@ -48,7 +48,7 @@ class PersistentIrisService:
             try:
                 self._start_and_wait_locked()
                 self._status = 'ready'
-                self._message = 'Iris3B FP8 prêt (preprompts chargés, text encoder non chargé).'
+                self._message = 'Iris3B BF16 prêt (preprompts chargés, text encoder non chargé).'
             except Exception as exc:
                 self._status = 'error'
                 self._message = str(exc)
@@ -105,10 +105,10 @@ class PersistentIrisService:
         with self._lock:
             if self._process is None or self._process.poll() is not None or self._base_url is None:
                 self._status = 'loading'
-                self._message = 'Chargement d’Iris3B FP8…'
+                self._message = 'Chargement d’Iris3B BF16…'
                 self._start_and_wait_locked()
                 self._status = 'ready'
-                self._message = 'Iris3B FP8 prêt.'
+                self._message = 'Iris3B BF16 prêt.'
             assert self._base_url is not None
             payload = {
                 **request,
