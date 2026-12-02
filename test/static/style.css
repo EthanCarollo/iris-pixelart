@@ -38,8 +38,20 @@ main {
 
 .workspace {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 2rem;
+  align-items: start;
+}
+
+.result-panel {
+  position: sticky;
+  top: 1.5rem;
+}
+
+@media (max-width: 700px) {
+  .result-panel {
+    position: static;
+  }
 }
 
 label {
@@ -70,6 +82,19 @@ label {
 
 .badge[hidden] {
   display: none;
+}
+
+.badge-warn {
+  border-color: #d4a72c;
+  background: #fff8e1;
+  color: #7a5800;
+}
+
+.inline-select {
+  width: auto;
+  max-width: 240px;
+  font-size: 0.85rem;
+  padding: 0.2rem 0.4rem;
 }
 
 input, select, textarea {

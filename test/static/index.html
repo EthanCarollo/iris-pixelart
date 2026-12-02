@@ -21,9 +21,21 @@
           <button id="mode-simple" class="mode-btn" type="button" aria-pressed="true">Simplifié</button>
           <button id="mode-advanced" class="mode-btn" type="button" aria-pressed="false">Avancé</button>
         </div>
+        <div class="label-row">
+          <label for="preprompt-select">Pré-prompt prêt à l’emploi</label>
+          <span id="preprompt-badge" class="badge">Pré-encodé · sans text encoder</span>
+        </div>
+        <select id="preprompt-select">
+          <option value="custom">Personnalisé (charge le text encoder)</option>
+        </select>
         <label for="prompt">Prompt positif</label>
         <textarea id="prompt" name="prompt" required maxlength="3000" rows="4">A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background.</textarea>
-        <label for="negative">Prompt négatif (facultatif)</label>
+        <div class="label-row">
+          <label for="negative">Prompt négatif (facultatif)</label>
+          <select id="neg-preprompt-select" class="inline-select" aria-label="Pré-prompt négatif">
+            <option value="">Vide (défaut · pré-encodé)</option>
+          </select>
+        </div>
         <input id="negative" name="negative_prompt" placeholder="Ex. blurry, text, watermark" maxlength="3000">
         <div id="advanced-options" hidden>
           <div class="label-row">
@@ -62,7 +74,7 @@
         <button id="submit" type="submit">Générer</button>
         <p class="hint">Le premier lancement peut être long : les modèles sont chargés à la demande.</p>
       </form>
-      <section aria-labelledby="result-heading">
+      <section class="result-panel" aria-labelledby="result-heading">
         <h2 id="result-heading">Résultat</h2>
         <p>État : <span id="state">PRÊT</span></p>
         <div id="single-output">

@@ -23,6 +23,86 @@ const examplesPanel = document.querySelector('#examples-panel');
 const modeSimple = document.querySelector('#mode-simple');
 const modeAdvanced = document.querySelector('#mode-advanced');
 const advancedOptions = document.querySelector('#advanced-options');
+const prepromptSelect = document.querySelector('#preprompt-select');
+const prepromptBadge = document.querySelector('#preprompt-badge');
+const negPrepromptSelect = document.querySelector('#neg-preprompt-select');
+const promptInput = document.querySelector('#prompt');
+const negativeInput = document.querySelector('#negative');
+
+let positivePreprompts = [];
+let negativePreprompts = [];
+
+function updatePrepromptBadge() {
+  const posText = promptInput.value.trim();
+  const negText = negativeInput.value;
+  const posMatch = positivePreprompts.find(item => item.prompt === posText);
+  const negMatch = negativePreprompts.find(item => item.prompt === negText);
+  prepromptSelect.value = posMatch ? posMatch.prompt : 'custom';
+  negPrepromptSelect.value = negMatch ? negMatch.prompt : '__custom__';
+  if (posMatch && negMatch) {
+    prepromptBadge.textContent = 'Pré-encodé · sans text encoder';
+    prepromptBadge.classList.remove('badge-warn');
+  } else {
+    prepromptBadge.textContent = 'Prompt personnalisé · charge le text encoder';
+    prepromptBadge.classList.add('badge-warn');
+  }
+}
+
+async function loadPreprompts() {
+  try {
+    const response = await fetch('/api/preprompts');
+    if (!response.ok) return;
+    const data = await response.json();
+    positivePreprompts = data.positive || [];
+    negativePreprompts = data.negative || [];
+
+    prepromptSelect.innerHTML = '';
+    for (const item of positivePreprompts) {
+      const option = document.createElement('option');
+      option.value = item.prompt;
+      option.textContent = item.label;
+      prepromptSelect.appendChild(option);
+    }
+    const customPos = document.createElement('option');
+    customPos.value = 'custom';
+    customPos.textContent = 'Personnalisé (charge le text encoder)';
+    prepromptSelect.appendChild(customPos);
+
+    negPrepromptSelect.innerHTML = '';
+    for (const item of negativePreprompts) {
+      const option = document.createElement('option');
+      option.value = item.prompt;
+      option.textContent = item.label;
+      negPrepromptSelect.appendChild(option);
+    }
+    const customNeg = document.createElement('option');
+    customNeg.value = '__custom__';
+    customNeg.textContent = 'Personnalisé';
+    negPrepromptSelect.appendChild(customNeg);
+
+    updatePrepromptBadge();
+  } catch {
+    // Ignore preprompt fetch failure.
+  }
+}
+
+prepromptSelect.addEventListener('change', () => {
+  if (prepromptSelect.value !== 'custom') {
+    promptInput.value = prepromptSelect.value;
+  }
+  updatePrepromptBadge();
+});
+
+negPrepromptSelect.addEventListener('change', () => {
+  if (negPrepromptSelect.value !== '__custom__') {
+    negativeInput.value = negPrepromptSelect.value;
+  }
+  updatePrepromptBadge();
+});
+
+promptInput.addEventListener('input', updatePrepromptBadge);
+negativeInput.addEventListener('input', updatePrepromptBadge);
+loadPreprompts();
 
 function setInterfaceMode(mode) {
   const advanced = mode === 'advanced';
