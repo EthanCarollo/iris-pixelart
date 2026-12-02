@@ -20,6 +20,20 @@ const generateTab = document.querySelector('#tab-generate');
 const examplesTab = document.querySelector('#tab-examples');
 const generatePanel = document.querySelector('#generate-panel');
 const examplesPanel = document.querySelector('#examples-panel');
+const modeSimple = document.querySelector('#mode-simple');
+const modeAdvanced = document.querySelector('#mode-advanced');
+const advancedOptions = document.querySelector('#advanced-options');
+
+function setInterfaceMode(mode) {
+  const advanced = mode === 'advanced';
+  modeSimple.setAttribute('aria-pressed', String(!advanced));
+  modeAdvanced.setAttribute('aria-pressed', String(advanced));
+  advancedOptions.hidden = !advanced;
+}
+
+modeSimple.addEventListener('click', () => setInterfaceMode('simple'));
+modeAdvanced.addEventListener('click', () => setInterfaceMode('advanced'));
+setInterfaceMode('simple');
 
 function activateTab(name, moveFocus = false) {
   const showExamples = name === 'examples';

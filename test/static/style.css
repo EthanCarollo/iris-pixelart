@@ -103,9 +103,34 @@ input, select, textarea {
 }
 
 #lora-choice[hidden],
+#advanced-options[hidden],
 #single-output[hidden],
 #paired-output[hidden] {
   display: none;
+}
+
+.mode-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid #ccc;
+  border-radius: 0.5rem;
+  background: #f3f3f3;
+}
+
+.mode-btn {
+  margin-top: 0;
+  padding: 0.35rem 0.9rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mode-btn[aria-pressed="true"] {
+  background: #fff;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 button {
