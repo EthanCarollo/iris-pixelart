@@ -14,7 +14,7 @@ STATE = SOFTWARE_ROOT / '.local'
 DATA_HOME = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
 MODEL_HOME = DATA_HOME / 'iris-pixelart' / 'models'
 
-DEFAULT_LORA_REPO = 'ethanzxv/Sharm-Iris-PixelArt-V1-20261130'
+DEFAULT_LORA_REPO = 'ethanzxv/Sharm-Iris-PixelArt-V1.1-20261201'
 DEFAULT_LORA_FILE = 'adapter_model.safetensors'
 
 

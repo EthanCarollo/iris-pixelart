@@ -34,6 +34,10 @@ from toolkit.data_transfer_object.data_loader import PromptEmbeds  # noqa: E402
 from toolkit.models.FakeVAE import FakeVAE  # noqa: E402
 
 
+class GenerationCancelled(Exception):
+    pass
+
+
 def write_json(path: Path, value: dict):
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_text(json.dumps(value), encoding='utf8')
@@ -64,6 +68,7 @@ class IrisFP8Engine:
         self.lora_stack: LoRAStack | None = None
         self.lora_path: str | None = None
         self.precomputed: dict[str, tuple[torch.Tensor, torch.Tensor]] = {}
+        self.cancel_event = threading.Event()
         self.ready = False
         self.error: str | None = None
 
@@ -197,6 +202,8 @@ class IrisFP8Engine:
             })
 
             def emit_step(x0, step_idx, total):
+                if self.cancel_event.is_set():
+                    raise GenerationCancelled('Génération arrêtée par l’utilisateur.')
                 step_num = int(step_idx) + 1
                 write_json(progress_path, {
                     'step': step_num,
@@ -205,6 +212,7 @@ class IrisFP8Engine:
                 })
                 write_preview_tensor(x0, request, preview_path)
 
+            self.cancel_event.clear()
             self.holder.sample_step_hook = True
             self.holder._emit_sample_step = emit_step
             try:
@@ -261,12 +269,18 @@ def main():
             self._send_json(404, {'error': 'not found'})
 
         def do_POST(self):
+            if self.path == '/cancel':
+                engine.cancel_event.set()
+                self._send_json(200, {'ok': True})
+                return
             if self.path == '/generate':
                 length = int(self.headers.get('Content-Length', '0'))
                 payload = json.loads(self.rfile.read(length).decode('utf8'))
                 try:
                     engine.generate(payload)
                     self._send_json(200, {'ok': True})
+                except GenerationCancelled as exc:
+                    self._send_json(499, {'ok': False, 'cancelled': True, 'error': str(exc)})
                 except Exception as exc:
                     self._send_json(500, {'ok': False, 'error': str(exc)})
                 return

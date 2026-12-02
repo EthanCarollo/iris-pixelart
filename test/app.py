@@ -15,12 +15,13 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from iris_service import PersistentIrisService
+from iris_service import GenerationCancelledError, PersistentIrisService
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE / 'outputs'
 OUTPUT.mkdir(exist_ok=True)
 iris_service = PersistentIrisService()
+active_subprocesses: dict[str, subprocess.Popen] = {}
 
 
 @asynccontextmanager
@@ -122,6 +123,20 @@ def get_job(job_id: str):
         result['preview_url'] = f'/api/previews/{job_id}?v={version}'
     return result
 
+@app.post('/api/jobs/{job_id}/cancel')
+def cancel_job(job_id: str):
+    if job_id not in jobs:
+        raise HTTPException(404, 'Job not found.')
+    job = jobs[job_id]
+    if job.get('status') in ('queued', 'running'):
+        job['cancel_requested'] = True
+        iris_service.cancel()
+        proc = active_subprocesses.get(job_id)
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+    return {'ok': True}
+
+
 @app.get('/api/previews/{job_id}')
 def get_preview(job_id: str):
     if job_id not in jobs:
@@ -175,15 +190,26 @@ def execute(job_id: str, request: Request):
                     message=('Génération sans LoRA…' if variant == 'base' else 'Génération avec LoRA…')
                     if request.compare_lora else 'Génération en cours…',
                 )
+                if jobs[job_id].get('cancel_requested'):
+                    raise GenerationCancelledError('Génération arrêtée.')
                 if request.model == 'iris':
                     iris_service.generate(variant_request.model_dump(), image, progress, preview)
                 else:
                     spec = Path(tmp) / f'{variant}-request.json'
                     spec.write_text(variant_request.model_dump_json(), encoding='utf8')
-                    result = subprocess.run([python, str(worker), str(spec), str(image)],
-                                            capture_output=True, text=True, timeout=3600, env=os.environ.copy())
-                    if result.returncode:
-                        raise RuntimeError((result.stderr or result.stdout)[-3500:])
+                    proc = subprocess.Popen(
+                        [python, str(worker), str(spec), str(image)],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=os.environ.copy(),
+                    )
+                    active_subprocesses[job_id] = proc
+                    try:
+                        stdout, stderr = proc.communicate(timeout=3600)
+                    finally:
+                        active_subprocesses.pop(job_id, None)
+                    if jobs[job_id].get('cancel_requested'):
+                        raise GenerationCancelledError('Génération arrêtée.')
+                    if proc.returncode:
+                        raise RuntimeError((stderr or stdout)[-3500:])
                 if not image.is_file() or image.stat().st_size == 0:
                     raise RuntimeError('Generation completed without an output image.')
                 if request.compare_lora:
@@ -203,8 +229,13 @@ def execute(job_id: str, request: Request):
                 'status': 'done', 'image_url': f'/api/images/{job_id}',
                 'request': request.model_dump(),
             }
+    except GenerationCancelledError as exc:
+        jobs[job_id] = {**jobs.get(job_id, {}), 'status': 'cancelled', 'message': str(exc)}
     except Exception as exc:
-        jobs[job_id] = {**jobs.get(job_id, {}), 'status': 'error', 'message': str(exc)}
+        if jobs.get(job_id, {}).get('cancel_requested'):
+            jobs[job_id] = {**jobs.get(job_id, {}), 'status': 'cancelled', 'message': 'Génération arrêtée.'}
+        else:
+            jobs[job_id] = {**jobs.get(job_id, {}), 'status': 'error', 'message': str(exc)}
     finally:
         progress.unlink(missing_ok=True)
         preview.unlink(missing_ok=True)

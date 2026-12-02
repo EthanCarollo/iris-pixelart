@@ -12,6 +12,10 @@ import httpx
 from iris_paths import DATA_HOME, TEST_DIR, config_path, require_files
 
 
+class GenerationCancelledError(Exception):
+    pass
+
+
 class PersistentIrisService:
     """Keep iris_fp8_server.py alive with Iris3B FP8 + preprompts loaded (no text encoder)."""
 
@@ -118,6 +122,8 @@ class PersistentIrisService:
             }
             response = self._client.post(self._base_url + '/generate', json=payload, timeout=3600)
             data = response.json()
+            if data.get('cancelled'):
+                raise GenerationCancelledError(data.get('error') or 'Génération arrêtée.')
             if not response.is_success or not data.get('ok'):
                 raise RuntimeError(data.get('error') or f'Generation failed with HTTP {response.status_code}')
             # Refresh health so UI knows if text_encoder was lazily loaded.
@@ -127,6 +133,15 @@ class PersistentIrisService:
                     self._health = health.json()
             except httpx.TransportError:
                 pass
+
+    def cancel(self):
+        url = self._base_url
+        if not url:
+            return
+        try:
+            self._client.post(url + '/cancel', timeout=2)
+        except httpx.TransportError:
+            pass
 
     def _stop_process_locked(self):
         if self._process is not None and self._process.poll() is None:

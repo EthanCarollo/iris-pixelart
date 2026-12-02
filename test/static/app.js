@@ -3,6 +3,8 @@ const model = document.querySelector('#model');
 const loraMode = document.querySelector('#lora-mode');
 const renderMode = document.querySelector('#render-mode');
 const button = document.querySelector('#submit');
+const cancelBtn = document.querySelector('#cancel');
+let activeJobId = null;
 const msg = document.querySelector('#message');
 const state = document.querySelector('#state');
 const img = document.querySelector('#image');
@@ -187,7 +189,7 @@ function updateModelHint() {
   document.querySelector('#precision-hint').hidden = qwen;
   loraMode.options[0].textContent = qwen
     ? 'Avec le LoRA Pixel Art V2'
-    : 'Avec le LoRA Pixel Art V1';
+    : 'Avec le LoRA Pixel Art V1.1';
   document.querySelector('#palette-hint').textContent = qwen
     ? 'Codes HEX séparés par des virgules. Pour Qwen, la palette est appliquée après génération, sans tramage.'
     : 'Codes HEX séparés par des virgules. Iris limite les couleurs du PNG ; jusqu’à 16 couleurs sont aussi ajoutées au prompt.';
@@ -247,10 +249,24 @@ async function pollStartupStatus() {
 
 pollStartupStatus();
 
+cancelBtn.addEventListener('click', async () => {
+  if (!activeJobId) return;
+  cancelBtn.disabled = true;
+  state.textContent = 'ARRÊT EN COURS…';
+  try {
+    await fetch(`/api/jobs/${activeJobId}/cancel`, { method: 'POST' });
+  } catch {
+    // Ignore transient network errors on cancel.
+  }
+});
+
 form.addEventListener('submit', async event => {
   event.preventDefault();
   msg.textContent = '';
   button.disabled = true;
+  cancelBtn.hidden = false;
+  cancelBtn.disabled = false;
+  activeJobId = null;
   state.textContent = 'EN COURS';
   const raw = Object.fromEntries(new FormData(form));
   for (const key of ['width', 'height', 'seed', 'steps', 'guidance']) raw[key] = Number(raw[key]);
@@ -282,6 +298,7 @@ form.addEventListener('submit', async event => {
     });
     let job = await response.json();
     if (!response.ok) throw Error(typeof job.detail === 'string' ? job.detail : JSON.stringify(job.detail));
+    activeJobId = job.id;
 
     let lastPreview = '';
     for (;;) {
@@ -314,6 +331,11 @@ form.addEventListener('submit', async event => {
         lastPreview = result.preview_url;
       }
       if (result.status === 'error') throw Error(result.message);
+      if (result.status === 'cancelled') {
+        state.textContent = 'ARRÊTÉ';
+        msg.textContent = result.message || 'Génération arrêtée.';
+        return;
+      }
       if (raw.compare_lora) {
         const current = result.current_variant === 'lora' ? 'AVEC LORA' : 'SANS LORA';
         state.textContent = result.step && result.total
@@ -348,6 +370,9 @@ form.addEventListener('submit', async event => {
     state.textContent = 'ERREUR';
     msg.textContent = error.message;
   } finally {
+    activeJobId = null;
     button.disabled = false;
+    cancelBtn.hidden = true;
+    cancelBtn.disabled = false;
   }
 });
