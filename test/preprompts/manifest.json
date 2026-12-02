@@ -42,6 +42,108 @@
     "file": "health_potion.safetensors"
   },
   {
+    "id": "golden_sword",
+    "kind": "positive",
+    "label": "Épée dorée",
+    "prompt": "A gleaming golden broadsword with a sapphire pommel, pixel art RPG weapon icon, centered on a plain white background.",
+    "file": "golden_sword.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "oak_tree",
+    "kind": "positive",
+    "label": "Chêne RPG",
+    "prompt": "A lush green oak tree with a thick brown trunk, top-down RPG pixel art sprite, centered on a plain white background.",
+    "file": "oak_tree.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "skeleton_warrior",
+    "kind": "positive",
+    "label": "Guerrier squelette",
+    "prompt": "A small skeleton warrior holding a rusty sword, pixel art dungeon enemy sprite, centered on a plain white background.",
+    "file": "skeleton_warrior.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "cyber_drone",
+    "kind": "positive",
+    "label": "Drone sci-fi",
+    "prompt": "A small hovering sci-fi security drone with a glowing cyan eye, pixel art sprite, centered on a plain white background.",
+    "file": "cyber_drone.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "stone_castle",
+    "kind": "positive",
+    "label": "Tour de château",
+    "prompt": "A tiny medieval stone castle tower with a red banner on top, pixel art map icon, centered on a plain white background.",
+    "file": "stone_castle.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "campfire",
+    "kind": "positive",
+    "label": "Feu de camp",
+    "prompt": "A cozy pixel art campfire with glowing orange flames and wooden logs, centered on a plain white background.",
+    "file": "campfire.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
     "id": "neg_empty",
     "kind": "negative",
     "label": "Vide (défaut)",
@@ -54,5 +156,22 @@
     "label": "Flou / texte / watermark",
     "prompt": "blurry, text, watermark",
     "file": "neg_blurry.safetensors"
+  },
+  {
+    "id": "neg_realistic",
+    "kind": "negative",
+    "label": "3D / réaliste / flou",
+    "prompt": "3d render, realistic, photograph, blurry, text, watermark, smooth gradient",
+    "file": "neg_realistic.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
   }
 ]

@@ -59,6 +59,42 @@ PREPROMPTS = [
         'prompt': 'A glowing red glass health potion bottle with a cork stopper, pixel art RPG item icon, centered on a plain white background.',
     },
     {
+        'id': 'golden_sword',
+        'kind': 'positive',
+        'label': 'Épée dorée',
+        'prompt': 'A gleaming golden broadsword with a sapphire pommel, pixel art RPG weapon icon, centered on a plain white background.',
+    },
+    {
+        'id': 'oak_tree',
+        'kind': 'positive',
+        'label': 'Chêne RPG',
+        'prompt': 'A lush green oak tree with a thick brown trunk, top-down RPG pixel art sprite, centered on a plain white background.',
+    },
+    {
+        'id': 'skeleton_warrior',
+        'kind': 'positive',
+        'label': 'Guerrier squelette',
+        'prompt': 'A small skeleton warrior holding a rusty sword, pixel art dungeon enemy sprite, centered on a plain white background.',
+    },
+    {
+        'id': 'cyber_drone',
+        'kind': 'positive',
+        'label': 'Drone sci-fi',
+        'prompt': 'A small hovering sci-fi security drone with a glowing cyan eye, pixel art sprite, centered on a plain white background.',
+    },
+    {
+        'id': 'stone_castle',
+        'kind': 'positive',
+        'label': 'Tour de château',
+        'prompt': 'A tiny medieval stone castle tower with a red banner on top, pixel art map icon, centered on a plain white background.',
+    },
+    {
+        'id': 'campfire',
+        'kind': 'positive',
+        'label': 'Feu de camp',
+        'prompt': 'A cozy pixel art campfire with glowing orange flames and wooden logs, centered on a plain white background.',
+    },
+    {
         'id': 'neg_empty',
         'kind': 'negative',
         'label': 'Vide (défaut)',
@@ -70,12 +106,39 @@ PREPROMPTS = [
         'label': 'Flou / texte / watermark',
         'prompt': 'blurry, text, watermark',
     },
+    {
+        'id': 'neg_realistic',
+        'kind': 'negative',
+        'label': '3D / réaliste / flou',
+        'prompt': '3d render, realistic, photograph, blurry, text, watermark, smooth gradient',
+    },
 ]
 
 
 def main():
     out_dir = TEST_DIR / 'preprompts'
     out_dir.mkdir(parents=True, exist_ok=True)
+    force = '--force' in sys.argv[1:]
+
+    existing_manifest = {}
+    manifest_path = out_dir / 'manifest.json'
+    if manifest_path.is_file() and not force:
+        for entry in json.loads(manifest_path.read_text(encoding='utf8')):
+            existing_manifest[entry['id']] = entry
+
+    missing = [
+        item for item in PREPROMPTS
+        if force or not (out_dir / f"{item['id']}.safetensors").is_file()
+        or existing_manifest.get(item['id'], {}).get('prompt') != item['prompt']
+    ]
+
+    manifest = []
+    if not missing:
+        for item in PREPROMPTS:
+            manifest.append(existing_manifest[item['id']])
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n', encoding='utf8')
+        print('All preprompts already up to date.')
+        return
 
     with TemporaryDirectory(prefix='iris-precompute-') as tmp:
         cfg = build_iris_model_config(Path(tmp) / 'iris-3b', use_lora=False, require_text_encoder=True)
@@ -90,11 +153,14 @@ def main():
             tokenizer, text_len=holder.text_len, hidden_layers=holder.text_hidden_layers
         )
 
-        manifest = []
+        missing_ids = {item['id'] for item in missing}
         with torch.no_grad():
             for item in PREPROMPTS:
-                embeds, mask = encoder(text_encoder, [item['prompt']], dtype=torch.bfloat16)
                 filename = f"{item['id']}.safetensors"
+                if item['id'] not in missing_ids:
+                    manifest.append(existing_manifest[item['id']])
+                    continue
+                embeds, mask = encoder(text_encoder, [item['prompt']], dtype=torch.bfloat16)
                 save_file(
                     {
                         'text_embeds': embeds.cpu().contiguous(),
@@ -102,15 +168,21 @@ def main():
                     },
                     str(out_dir / filename),
                 )
-                entry = {**item, 'file': filename}
+                entry = {
+                    **item,
+                    'file': filename,
+                    'embeds_shape': list(embeds.shape),
+                    'mask_shape': list(mask.shape),
+                    'dtype': 'bfloat16',
+                }
                 manifest.append(entry)
                 print(f"Saved {filename}: embeds={tuple(embeds.shape)} mask={tuple(mask.shape)}")
 
-        (out_dir / 'manifest.json').write_text(
+        manifest_path.write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False) + '\n',
             encoding='utf8',
         )
-        print(f"Wrote manifest with {len(manifest)} preprompts to {out_dir / 'manifest.json'}")
+        print(f"Wrote manifest with {len(manifest)} preprompts to {manifest_path}")
 
 
 if __name__ == '__main__':
