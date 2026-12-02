@@ -29,6 +29,36 @@ PREPROMPTS = [
         'prompt': 'A pixel art sprite of a small blue knight holding a wooden shield, facing forward on a white background.',
     },
     {
+        'id': 'red_knight',
+        'kind': 'positive',
+        'label': 'Chevalier rouge (bouclier)',
+        'prompt': 'A pixel art sprite of a small red knight holding a wooden shield, facing forward on a white background.',
+    },
+    {
+        'id': 'green_knight',
+        'kind': 'positive',
+        'label': 'Chevalier vert (bouclier)',
+        'prompt': 'A pixel art sprite of a small green knight holding a wooden shield, facing forward on a white background.',
+    },
+    {
+        'id': 'yellow_knight',
+        'kind': 'positive',
+        'label': 'Chevalier jaune (bouclier)',
+        'prompt': 'A pixel art sprite of a small yellow knight holding a wooden shield, facing forward on a white background.',
+    },
+    {
+        'id': 'purple_knight',
+        'kind': 'positive',
+        'label': 'Chevalier violet (bouclier)',
+        'prompt': 'A pixel art sprite of a small purple knight holding a wooden shield, facing forward on a white background.',
+    },
+    {
+        'id': 'black_knight',
+        'kind': 'positive',
+        'label': 'Chevalier noir (bouclier)',
+        'prompt': 'A pixel art sprite of a small black knight holding a wooden shield, facing forward on a white background.',
+    },
+    {
         'id': 'red_mushroom',
         'kind': 'positive',
         'label': 'Champignon rouge',

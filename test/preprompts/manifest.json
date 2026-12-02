@@ -7,6 +7,91 @@
     "file": "blue_knight.safetensors"
   },
   {
+    "id": "red_knight",
+    "kind": "positive",
+    "label": "Chevalier rouge (bouclier)",
+    "prompt": "A pixel art sprite of a small red knight holding a wooden shield, facing forward on a white background.",
+    "file": "red_knight.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "green_knight",
+    "kind": "positive",
+    "label": "Chevalier vert (bouclier)",
+    "prompt": "A pixel art sprite of a small green knight holding a wooden shield, facing forward on a white background.",
+    "file": "green_knight.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "yellow_knight",
+    "kind": "positive",
+    "label": "Chevalier jaune (bouclier)",
+    "prompt": "A pixel art sprite of a small yellow knight holding a wooden shield, facing forward on a white background.",
+    "file": "yellow_knight.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "purple_knight",
+    "kind": "positive",
+    "label": "Chevalier violet (bouclier)",
+    "prompt": "A pixel art sprite of a small purple knight holding a wooden shield, facing forward on a white background.",
+    "file": "purple_knight.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
+    "id": "black_knight",
+    "kind": "positive",
+    "label": "Chevalier noir (bouclier)",
+    "prompt": "A pixel art sprite of a small black knight holding a wooden shield, facing forward on a white background.",
+    "file": "black_knight.safetensors",
+    "embeds_shape": [
+      1,
+      300,
+      30720
+    ],
+    "mask_shape": [
+      1,
+      300
+    ],
+    "dtype": "bfloat16"
+  },
+  {
     "id": "red_mushroom",
     "kind": "positive",
     "label": "Champignon rouge",
