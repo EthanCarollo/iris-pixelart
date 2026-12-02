@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,10 +15,24 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from iris_service import PersistentIrisService
+
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE / 'outputs'
 OUTPUT.mkdir(exist_ok=True)
-app = FastAPI(title='Sharm Pixel Art Lab')
+iris_service = PersistentIrisService()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    iris_service.preload_async()
+    try:
+        yield
+    finally:
+        iris_service.close()
+
+
+app = FastAPI(title='Sharm Pixel Art Lab', lifespan=lifespan)
 app.mount('/static', StaticFiles(directory=HERE / 'static'), name='static')
 lock = threading.Lock()
 jobs = {}
@@ -68,6 +83,10 @@ class Request(BaseModel):
 @app.get('/')
 def index():
     return FileResponse(HERE / 'static/index.html')
+
+@app.get('/api/status')
+def get_status():
+    return iris_service.get_status()
 
 @app.get('/api/jobs/{job_id}')
 def get_job(job_id: str):
@@ -120,20 +139,17 @@ def execute(job_id: str, request: Request):
             'images': [],
         }
         with TemporaryDirectory(prefix='sharm-test-') as tmp:
-            if request.model == 'qwen':
-                default_python = HERE / '.venv-qwen' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
-                python = os.environ.get('QWEN_PYTHON', str(default_python))
-            else:
-                python = sys.executable
-            worker = HERE / ('qwen_worker.py' if request.model == 'qwen' else 'iris_worker.py')
-            if not Path(python).is_file():
-                raise RuntimeError(f'Python environment not found: {python}. Follow the setup instructions in test/README.md.')
             variants = [('base', False), ('lora', True)] if request.compare_lora else [('single', request.use_lora)]
             comparison_images = []
+            if request.model == 'qwen':
+                iris_service.stop()
+                default_python = HERE / '.venv-qwen' / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+                python = os.environ.get('QWEN_PYTHON', str(default_python))
+                worker = HERE / 'qwen_worker.py'
+                if not Path(python).is_file():
+                    raise RuntimeError(f'Python environment not found: {python}. Follow the setup instructions in test/README.md.')
             for variant, use_lora in variants:
                 variant_request = request.model_copy(update={'use_lora': use_lora, 'compare_lora': False})
-                spec = Path(tmp) / f'{variant}-request.json'
-                spec.write_text(variant_request.model_dump_json(), encoding='utf8')
                 image = OUTPUT / (f'{job_id}-{variant}.png' if request.compare_lora else f'{job_id}.png')
                 progress.unlink(missing_ok=True)
                 preview.unlink(missing_ok=True)
@@ -142,13 +158,15 @@ def execute(job_id: str, request: Request):
                     message=('Génération sans LoRA…' if variant == 'base' else 'Génération avec LoRA…')
                     if request.compare_lora else 'Génération en cours…',
                 )
-                command = [python, str(worker), str(spec), str(image)]
                 if request.model == 'iris':
-                    command.extend([str(progress), str(preview)])
-                result = subprocess.run(command,
-                                        capture_output=True, text=True, timeout=3600, env=os.environ.copy())
-                if result.returncode:
-                    raise RuntimeError((result.stderr or result.stdout)[-3500:])
+                    iris_service.generate(variant_request.model_dump(), image, progress, preview)
+                else:
+                    spec = Path(tmp) / f'{variant}-request.json'
+                    spec.write_text(variant_request.model_dump_json(), encoding='utf8')
+                    result = subprocess.run([python, str(worker), str(spec), str(image)],
+                                            capture_output=True, text=True, timeout=3600, env=os.environ.copy())
+                    if result.returncode:
+                        raise RuntimeError((result.stderr or result.stdout)[-3500:])
                 if not image.is_file() or image.stat().st_size == 0:
                     raise RuntimeError('Generation completed without an output image.')
                 if request.compare_lora:
